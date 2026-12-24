@@ -21,6 +21,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `worker/`: the Cloudflare Worker (Hono) that answers `/api/*`.
 - `src/`: the React single-page application, served as Workers static assets.
 - `eslint-rules/`: local ESLint rules.
+- `ingest/`: the offline dataset ingestion script (`npm run ingest`).
 - `docs/`: all documentation.
 
 ## Rules for every pull request

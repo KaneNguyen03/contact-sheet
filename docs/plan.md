@@ -216,7 +216,7 @@ One entry is one pull request. "Owner" marks entries that need a decision or act
 
 The owner decided all eight on 25 December 2026. Each item keeps the options that were offered and names the chosen one.
 
-1. **Dataset and theme.** Chosen: (a) Open Images V7 with Localized Narratives. Theme: not yet chosen.
+1. **Dataset and theme.** Chosen: (a) Open Images V7 with Localized Narratives. Theme: street food, chosen on 25 December 2026; the selection rule is in [data/README.md](data/README.md).
    - (a) Open Images V7 with Localized Narratives: images "listed as having a CC BY 2.0 license", annotations CC BY 4.0, about 671,000 captioned images, per-image author and licence columns ([facts](https://storage.googleapis.com/openimages/web/factsfigures_v7.html), [narratives](https://google.github.io/localized-narratives/)). Subset: 4,000 photos on one theme such as street food or travel. Human captions and verified labels make the best evals. **Recommended.**
    - (b) PD12M: 12.4 million public-domain or CC0 images with automated captions, dataset licence CDLA-Permissive-2.0 ([dataset card](https://huggingface.co/datasets/Spawning/PD12M)). Subset: 4,000 museum and nature images. No attribution burden; captions are synthetic and there are no labels.
    - (c) WIT: Wikipedia image and text pairs, CC BY-SA 3.0, 108 languages ([repository](https://github.com/google-research-datasets/wit), archived). Subset: 4,000 landmark images. Multilingual; per-image licences vary.
