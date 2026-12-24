@@ -7,7 +7,7 @@
     "build": "vite build",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "wrangler types --check && tsc -b",
+    "typecheck": "WRANGLER_SEND_METRICS=false wrangler types --check && tsc -b",
     "test": "vitest run"
   },
   "dependencies": {

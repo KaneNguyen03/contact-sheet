@@ -12,7 +12,9 @@ Use Node 26 and npm.
 - Test: `npm test`
 - Build the front end and the Worker: `npm run build`
 
-After a change to `wrangler.jsonc`, run `npx wrangler types` and commit `worker-configuration.d.ts`.
+After a change to `wrangler.jsonc`, run `WRANGLER_SEND_METRICS=false npx wrangler types` and commit `worker-configuration.d.ts`.
+
+Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck` script and CI do. `send_metrics: false` in `wrangler.jsonc` does not stop `wrangler types` or the `autoconfig` events of `wrangler deploy --dry-run` from sending telemetry.
 
 ## Layout
 
