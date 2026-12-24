@@ -30,6 +30,18 @@ describe("local/no-comments", firstLintLoadsTypeScript, () => {
       "src/private-doc.ts",
       "/** Adds one. */\nconst addOne = (n: number) => n + 1;\nexport const two = addOne(1);\n",
     ],
+    [
+      "src/narration-with-link.ts",
+      "// add one to the total, see https://example.com\nexport const total = 1;\n",
+    ],
+    [
+      "src/commented-out-url.ts",
+      '// const api = "https://example.com/v1";\nexport const total = 1;\n',
+    ],
+    [
+      "src/bare-link.ts",
+      "// https://example.com/blog/post\nexport const total = 1;\n",
+    ],
   ])("rejects the comment in %s", async (filePath, code) => {
     const messages = await lint(filePath, code);
 
@@ -46,6 +58,14 @@ describe("local/no-comments", firstLintLoadsTypeScript, () => {
     [
       "src/vendor-limit.ts",
       "// Workers Free allows 50 subrequests: https://developers.cloudflare.com/workers/platform/limits/\nexport const maxSubrequests = 50;\n",
+    ],
+    [
+      "src/pull-request-link.ts",
+      "// Tracked in https://github.com/KaneNguyen03/contact-sheet/pull/1\nexport const total = 1;\n",
+    ],
+    [
+      "src/rfc-link.ts",
+      "// Status codes follow https://www.rfc-editor.org/rfc/rfc9110\nexport const ok = 200;\n",
     ],
     [
       "src/justified-suppression.ts",

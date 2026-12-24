@@ -1,8 +1,32 @@
 import type { Rule } from "eslint";
 
+const documentationHosts = [
+  "developers.cloudflare.com",
+  "developer.mozilla.org",
+  "nodejs.org",
+  "hono.dev",
+  "react.dev",
+  "vite.dev",
+  "vitest.dev",
+  "eslint.org",
+  "typescript-eslint.io",
+  "www.typescriptlang.org",
+  "prettier.io",
+];
+
+const documentationLink = new RegExp(
+  `https://(?:${documentationHosts.map((host) => host.replaceAll(".", "\\.")).join("|")})/`,
+);
+const issueOrPullRequestLink =
+  /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/\d+/;
+const rfcLink =
+  /https:\/\/(?:www\.rfc-editor\.org\/rfc\/rfc|datatracker\.ietf\.org\/doc\/html\/rfc)\d+/;
+
 const keptCommentPatterns: readonly RegExp[] = [
   /^[\s*]*(?:SPDX-License-Identifier:|Copyright\b)/,
-  /\bhttps?:\/\/\S/,
+  documentationLink,
+  issueOrPullRequestLink,
+  rfcLink,
   /^\s*eslint-disable(?:-next-line|-line)?\s+\S.*\s--\s+\S/,
   /^\s*eslint-enable\b/,
   /^\s*@ts-expect-error\b/,
