@@ -103,6 +103,26 @@ describe("bootstrap", () => {
     expect(together.groups.get("label")).toEqual(alone.groups.get("label"));
   });
 
+  test("the interval runs from the 251st to the 9,750th of 10,000 sorted replicate means: the 2.5th and 97.5th percentiles", () => {
+    const values = [0.1, 0.35, 0.2, 0.9, 0.55, 0.05, 0.7, 0.4, 0.15, 0.8];
+    const replicates = 10_000;
+    const random = seededRandom("pin:label");
+    const means = Array.from({ length: replicates }, () => {
+      let sum = 0;
+      for (let draw = 0; draw < values.length; draw += 1) {
+        sum += values[Math.floor(random() * values.length)] ?? 0;
+      }
+      return sum / values.length;
+    }).sort((a, b) => a - b);
+    const [estimate] =
+      bootstrap(new Map([["label", column(values)]]), "pin", {
+        replicates,
+        confidence: 0.95,
+      }).groups.get("label") ?? [];
+    expect(estimate?.low).toBe(means[250]);
+    expect(estimate?.high).toBe(means[9749]);
+  });
+
   test("no groups give no macro estimate", () => {
     expect(bootstrap(new Map(), "s", settings).macro).toBeNull();
   });

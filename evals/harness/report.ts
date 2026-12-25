@@ -4,6 +4,7 @@ import type { Estimate } from "./bootstrap.ts";
 import type { Comparison } from "./compare.ts";
 import {
   groupOf,
+  type Defects,
   type Golden,
   type GroupResult,
   type RetrievalResults,
@@ -31,17 +32,58 @@ function table(header: readonly string[], rows: readonly string[][]): string {
     .join("\n");
 }
 
+const noDefects: Defects = { duplicates: 0, outsideCorpus: 0, heldOut: 0 };
+
+function defectsText({ duplicates, outsideCorpus, heldOut }: Defects): string {
+  const named = [
+    [duplicates, "repeated"],
+    [outsideCorpus, "outside the corpus"],
+    [heldOut, "held out"],
+  ] as const;
+  const listed = named
+    .filter(([count]) => count > 0)
+    .map(([count, name]) => `${count} ${name}`);
+  return listed.length === 0 ? "none" : listed.join(", ");
+}
+
+function countCells(groups: readonly (GroupResult | undefined)[]): string[] {
+  const sum = (pick: (group: GroupResult) => number) =>
+    groups.reduce((total, group) => total + (group ? pick(group) : 0), 0);
+  return [
+    String(sum((group) => group.queries)),
+    String(sum((group) => group.scored ?? 0)),
+    defectsText({
+      duplicates: sum((group) => (group.defects ?? noDefects).duplicates),
+      outsideCorpus: sum((group) => (group.defects ?? noDefects).outsideCorpus),
+      heldOut: sum((group) => (group.defects ?? noDefects).heldOut),
+    }),
+  ];
+}
+
 function groupRow(
   method: string,
   name: string,
   group: GroupResult | undefined,
 ): string[] {
-  const cells = metricNames.map((metric) => {
-    if (!group?.applicable) return "not applicable";
-    const estimate = group.metrics?.[metric];
-    return estimate ? estimateText(estimate) : "no relevant photo";
-  });
-  return [method, name, String(group?.scored ?? group?.queries ?? 0), ...cells];
+  if (!group?.applicable) {
+    return [
+      method,
+      name,
+      "",
+      "",
+      "",
+      ...metricNames.map(() => "not applicable"),
+    ];
+  }
+  return [
+    method,
+    name,
+    ...countCells([group]),
+    ...metricNames.map((metric) => {
+      const estimate = group.metrics?.[metric];
+      return estimate ? estimateText(estimate) : "no relevant photo";
+    }),
+  ];
 }
 
 function retrievalTable(results: readonly RetrievalResults[]): string {
@@ -52,12 +94,7 @@ function retrievalTable(results: readonly RetrievalResults[]): string {
     [
       result.method,
       `Macro (${result.macro.groups.join(", ")})`,
-      String(
-        result.macro.groups.reduce(
-          (sum, name) => sum + (result.groups[name]?.scored ?? 0),
-          0,
-        ),
-      ),
+      ...countCells(result.macro.groups.map((name) => result.groups[name])),
       ...metricNames.map((metric) => {
         const estimate = result.macro.metrics?.[metric];
         return estimate ? estimateText(estimate) : "none";
@@ -65,7 +102,14 @@ function retrievalTable(results: readonly RetrievalResults[]): string {
     ],
   ]);
   return table(
-    ["Method", "Queries", "n", ...metricNames.map((m) => metricTitles[m])],
+    [
+      "Method",
+      "Type",
+      "Queries",
+      "Scored",
+      "Defects",
+      ...metricNames.map((m) => metricTitles[m]),
+    ],
     rows,
   );
 }
@@ -165,7 +209,7 @@ export function resultsMarkdown(
   return [
     "# Eval results",
     "Written by `npm run evals` from the files in `evals/results/`; do not edit it by hand. [harness.md](harness.md) says how each number is computed and how to read it.",
-    `Golden build \`${golden.sha256.slice(0, 12)}\`, seed \`${first?.seed ?? ""}\`, ${first?.bootstrap.replicates ?? 0} bootstrap replicates. Every value is in points out of 100: the mean, then its ${Math.round((first?.bootstrap.confidence ?? 0) * 100)}% bootstrap interval in brackets. n is the number of queries scored.`,
+    `Golden build \`${golden.sha256.slice(0, 12)}\`, seed \`${first?.seed ?? ""}\`, ${first?.bootstrap.replicates ?? 0} bootstrap replicates. Every value is in points out of 100: the mean, then its ${Math.round((first?.bootstrap.confidence ?? 0) * 100)}% bootstrap interval in brackets. Queries counts the queries of that type in the part, Scored those with a relevant photo, and Defects the results in the first ten positions that cannot be relevant (a repeated photo, an identifier outside the corpus, a held-out photo); a type the method takes no input for shows no count.`,
     ...sections,
     "## Random baseline: expected and measured, label queries",
     "The expected value of each metric is computed from first principles in `expectedRandomScores` (`evals/harness/baselines.ts`); the measured value is the committed run.",

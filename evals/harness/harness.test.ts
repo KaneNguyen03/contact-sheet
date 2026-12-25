@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, test } from "vitest";
+import { byId, type SplitName } from "../golden/queries.ts";
 import {
   evaluate,
   groupOf,
@@ -7,7 +9,9 @@ import {
   searchQueryOf,
   type EvalQuery,
   type Golden,
+  type RetrievalResults,
 } from "./harness.ts";
+import { metricNames } from "./metrics.ts";
 import type { RankedPhoto, SearchMethod, SearchQuery } from "./method.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -45,6 +49,20 @@ const scripted = (
     ),
 });
 
+const callsOf = async (golden: Golden, split: SplitName) => {
+  const received: unknown[][] = [];
+  const spy: SearchMethod = {
+    name: "spy",
+    inputs: ["text", "image"],
+    search: (...args: unknown[]) => {
+      received.push(args);
+      return [];
+    },
+  };
+  await evaluate(spy, golden, split, settings);
+  return received;
+};
+
 describe("what a method is told", () => {
   test("by type: a method's only argument is a query of text and query photo", () => {
     expectTypeOf<Parameters<SearchMethod["search"]>>().toEqualTypeOf<
@@ -55,30 +73,17 @@ describe("what a method is told", () => {
 
   test("on every golden query of both parts, a method receives only the text or query photo: no identifier, relevant photo, label or part", async () => {
     const golden = await loadGolden(repository);
-    const received: unknown[][] = [];
-    const spy: SearchMethod = {
-      name: "spy",
-      inputs: ["text", "image"],
-      search: (...args: unknown[]) => {
-        received.push(args);
-        return [];
-      },
-    };
-    const splits = ["tune", "test"] as const;
-    for (const split of splits) await evaluate(spy, golden, split, settings);
-
-    const asked = splits.flatMap((split) =>
-      golden.queries
-        .filter((item) => item.split === split)
-        .sort((a, b) => (a.id < b.id ? -1 : 1)),
+    const received = await callsOf(golden, "test");
+    expect(received.every((args) => args.length === 1)).toBe(true);
+    const asked = new Map(
+      received.map(([argument]) => [JSON.stringify(argument), argument]),
     );
-    expect(asked).toHaveLength(750);
-    expect(received).toHaveLength(asked.length);
-    asked.forEach((item, index) => {
-      const args = received[index] ?? [];
-      expect(args).toHaveLength(1);
-      const [argument] = args;
-      expect(argument).toEqual({
+    expect(asked.size).toBe(received.length);
+    expect(golden.queries).toHaveLength(750);
+    for (const item of golden.queries) {
+      const input = searchQueryOf(item);
+      const argument = asked.get(JSON.stringify(input));
+      expect(argument, item.id).toEqual({
         ...(item.text === undefined ? {} : { text: item.text }),
         ...(item.queryImageId === undefined
           ? {}
@@ -91,7 +96,7 @@ describe("what a method is told", () => {
       }
       expect(Object.keys(argument as object)).not.toContain("labels");
       expect(Object.keys(argument as object)).not.toContain("split");
-    });
+    }
   }, 120_000);
 
   test("the searchable photos a method indexes carry title and caption only, and no held-out photo", async () => {
@@ -124,6 +129,88 @@ describe("what a method is told", () => {
       }),
     ).toEqual({ queryImageId: "h1" });
   });
+});
+
+describe("what a method can learn from when it is called", () => {
+  test("every query of both parts is asked once per run, in the same order whichever part is scored", async () => {
+    const golden = await loadGolden(repository);
+    const tune = await callsOf(golden, "tune");
+    expect(tune).toHaveLength(750);
+    expect(await callsOf(golden, "test")).toEqual(tune);
+  }, 120_000);
+
+  test("the calls depend on the inputs alone: new identifiers, swapped types and parts and no relevant photos leave them unchanged, and they are not in identifier order", async () => {
+    const golden = await loadGolden(repository);
+    const calls = await callsOf(golden, "test");
+    const disguised: Golden = {
+      ...golden,
+      queries: golden.queries.map((item, index) => ({
+        ...item,
+        id: `q${String(golden.queries.length - index).padStart(4, "0")}`,
+        type:
+          item.type === "label"
+            ? "paraphrase"
+            : item.type === "paraphrase"
+              ? "label"
+              : item.type,
+        split: item.split === "tune" ? "test" : "tune",
+        relevant: {},
+      })),
+    };
+    expect(await callsOf(disguised, "tune")).toEqual(calls);
+    const inIdentifierOrder = [...golden.queries]
+      .sort(byId)
+      .map((item) => [searchQueryOf(item)]);
+    expect(calls).not.toEqual(inIdentifierOrder);
+  }, 120_000);
+
+  test("the reviewer's attack, ranking by call count against corpus position with the query ignored, scores within the random baseline's interval on paraphrase queries: the k-th paraphrase call gets the 10 positions likeliest to hold the k-th smallest of the part's source photos", async () => {
+    const golden = await loadGolden(repository);
+    const random = JSON.parse(
+      await readFile(
+        new URL("../results/random.test.json", import.meta.url),
+        "utf8",
+      ),
+    ) as RetrievalResults;
+    const tested = golden.queries.filter((item) => item.split === "test");
+    const before = tested.filter((item) => item.type !== "paraphrase").length;
+    const paraphrases = tested.length - before;
+    const corpus = golden.corpus.map((photo) => photo.imageId);
+    const likeliestPositions = (k: number) => {
+      const weights: [number, number][] = [];
+      let logWeight = 0;
+      for (let j = k; j <= corpus.length - paraphrases + k; j += 1) {
+        weights.push([j, logWeight]);
+        logWeight +=
+          Math.log((j + 1) / (j + 1 - k)) +
+          Math.log(
+            (corpus.length - 1 - j - (paraphrases - 1 - k)) /
+              (corpus.length - 1 - j),
+          );
+      }
+      return weights.sort((a, b) => b[1] - a[1]).slice(0, 10);
+    };
+    let calls = 0;
+    const attack: SearchMethod = {
+      name: "call-order-attack",
+      inputs: ["text", "image"],
+      search: () => {
+        const k = calls - before;
+        calls += 1;
+        if (k < 0 || k >= paraphrases) return [];
+        return likeliestPositions(k).map(([position]) => ({
+          imageId: corpus[position] ?? "",
+        }));
+      },
+    };
+    const results = await evaluate(attack, golden, "test", settings);
+    for (const metric of metricNames) {
+      const measured = results.groups.paraphrase?.metrics?.[metric].mean;
+      const interval = random.groups.paraphrase?.metrics?.[metric];
+      expect(measured, metric).toBeGreaterThanOrEqual(interval?.low ?? 1);
+      expect(measured, metric).toBeLessThanOrEqual(interval?.high ?? -1);
+    }
+  }, 120_000);
 });
 
 describe("groups", () => {
@@ -205,7 +292,7 @@ describe("groups", () => {
     expect(results.macro.metrics?.["mrr@10"].mean).toBe(0.5);
   });
 
-  test("only the queries of the requested part are run", async () => {
+  test("only the queries of the requested part are scored", async () => {
     const golden = fixture([
       query("tuned", { split: "tune", relevant: { p1: 1 } }),
       query("tested", { relevant: { p2: 1 } }),

@@ -5,11 +5,13 @@ import { parseArgs } from "node:util";
 import { format } from "prettier";
 import type { SplitName } from "../golden/queries.ts";
 import { randomBaseline, wordOverlapBaseline } from "./baselines.ts";
-import { compareResults, defaultRule, IncompatibleResults } from "./compare.ts";
+import { compareResults, defaultRule } from "./compare.ts";
 import {
+  defaultBootstrap,
   evalSeed,
-  evaluate,
   loadGolden,
+  runMethod,
+  scorePart,
   type RetrievalResults,
 } from "./harness.ts";
 import { metricNames, type MetricName } from "./metrics.ts";
@@ -29,7 +31,7 @@ Commands:
   compare <committed.json> <new.json> [--metric ndcg@10] [--group macro] [--max-drop 2]
             exit 1 when the new file is more than --max-drop points below the
             committed one on that metric and group, 2 when the files cannot
-            be compared`;
+            be read or compared`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -63,10 +65,16 @@ async function run() {
 
   for (const factory of [randomBaseline, wordOverlapBaseline]) {
     const method = factory(golden.corpus, evalSeed);
+    const start = performance.now();
+    const rankings = await runMethod(method, golden, evalSeed);
+    durations[`${method.name} run`] = Math.round(performance.now() - start);
     for (const split of splits) {
       retrieval.push(
         await timed(`${method.name}.${split}.json`, () =>
-          evaluate(method, golden, split),
+          scorePart(method, rankings, golden, split, {
+            seed: evalSeed,
+            bootstrap: defaultBootstrap,
+          }),
         ),
       );
     }
@@ -120,8 +128,15 @@ async function compare() {
     console.error(usage);
     process.exit(2);
   }
-  const read = async (path: string) =>
-    JSON.parse(await readFile(path, "utf8")) as RetrievalResults;
+  const read = async (path: string) => {
+    try {
+      return JSON.parse(await readFile(path, "utf8")) as RetrievalResults;
+    } catch (error) {
+      throw new Error(`cannot read ${path}: ${(error as Error).message}`, {
+        cause: error,
+      });
+    }
+  };
   try {
     const comparison = compareResults(
       await read(committedPath),
@@ -135,8 +150,9 @@ async function compare() {
     );
     process.exitCode = comparison.failed ? 1 : 0;
   } catch (error) {
-    if (!(error instanceof IncompatibleResults)) throw error;
-    console.error(`cannot compare: ${error.message}`);
+    console.error(
+      `cannot compare: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exitCode = 2;
   }
 }

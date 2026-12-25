@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { compareResults, IncompatibleResults } from "./compare.ts";
-import { evaluate, type EvalQuery, type Golden } from "./harness.ts";
+import {
+  evaluate,
+  type EvalQuery,
+  type Golden,
+  type RetrievalResults,
+} from "./harness.ts";
 import type { SearchMethod } from "./method.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -102,6 +107,66 @@ describe("comparing two results files", () => {
   });
 });
 
+describe("pairs", () => {
+  const varied: SearchMethod = {
+    name: "varied",
+    inputs: ["text"],
+    search: ({ text = "" }) => {
+      const index = Number(text.slice(1));
+      if (index % 7 === 0) return [];
+      return [
+        ...Array.from({ length: index % 10 }, (_, rank) => ({
+          imageId: `x${rank}`,
+        })),
+        { imageId: `p${text.slice(1)}` },
+      ];
+    },
+  };
+  const shifted = (
+    results: RetrievalResults,
+    by: number,
+  ): RetrievalResults => ({
+    ...results,
+    perQuery: Object.fromEntries(
+      Object.entries(results.perQuery).map(([group, values]) => [
+        group,
+        Object.fromEntries(
+          Object.entries(values).map(([id, value]) => [
+            id,
+            value && value.map((metric) => metric + by),
+          ]),
+        ),
+      ]),
+    ),
+  });
+
+  test("a run whose values vary per query, compared with itself, gives 0 [0, 0] on every row", async () => {
+    const base = await evaluate(varied, golden(), "test", settings);
+    const ndcg = Object.values(base.perQuery.label ?? {}).map(
+      (value) => value?.[1],
+    );
+    expect(new Set(ndcg).size).toBeGreaterThan(5);
+    for (const row of compareResults(base, base).rows) {
+      expect(row.difference, `${row.group} ${row.metric}`).toEqual({
+        mean: 0,
+        low: 0,
+        high: 0,
+      });
+    }
+  });
+
+  test("the same run against a copy shifted up by 0.1 on every query gives 10 [10, 10] points on every row", async () => {
+    const base = await evaluate(varied, golden(), "test", settings);
+    for (const row of compareResults(base, shifted(base, 0.1)).rows) {
+      expect(row.difference, `${row.group} ${row.metric}`).toEqual({
+        mean: 0.1,
+        low: 0.1,
+        high: 0.1,
+      });
+    }
+  });
+});
+
 describe("the compare command", () => {
   const command = (...args: string[]) =>
     spawnSync(process.execPath, ["evals/harness/cli.ts", "compare", ...args], {
@@ -109,7 +174,7 @@ describe("the compare command", () => {
       encoding: "utf8",
     });
 
-  test("exits 0 on an equal file, 1 on a drop of more than two points and 2 on files it cannot compare", async () => {
+  test("exits 0 on an equal file, 1 on a drop of more than two points and 2 on files it cannot compare or cannot read", async () => {
     const directory = await mkdtemp(join(tmpdir(), "evals-compare-"));
     const write = async (name: string, value: unknown) => {
       const path = join(directory, name);
@@ -131,5 +196,14 @@ describe("the compare command", () => {
     expect(command(base, dropped, "--max-drop", "5").status).toBe(0);
     expect(command(base, other).status).toBe(2);
     expect(command(base).status).toBe(2);
-  }, 60_000);
+
+    const broken = join(directory, "broken.json");
+    await writeFile(broken, "{ not json");
+    for (const unreadable of [join(directory, "missing.json"), broken]) {
+      const result = command(base, unreadable);
+      expect(result.status, unreadable).toBe(2);
+      expect(result.stderr).toContain("cannot compare");
+      expect(result.stderr).not.toMatch(/\n\s+at /);
+    }
+  }, 120_000);
 });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseJsonLines, type ManifestRow } from "../../ingest/manifest.ts";
 import { goldenFiles } from "../golden/build.ts";
 import { byId, type GoldenQuery, type SplitName } from "../golden/queries.ts";
+import { seededOrder } from "../golden/seeded.ts";
 import type { RagItem } from "../golden/rag.ts";
 import {
   bootstrap,
@@ -132,7 +133,7 @@ export function searchQueryOf(query: EvalQuery): SearchQuery {
 }
 
 function rankingOf(
-  method: SearchMethod,
+  method: Pick<SearchMethod, "name">,
   query: EvalQuery,
   results: readonly RankedPhoto[],
 ): string[] {
@@ -176,16 +177,49 @@ const estimates = (values: readonly Estimate[]) =>
     }),
   ) as Record<MetricName, Estimate>;
 
-/** Runs a method over the queries of one part and scores it. */
-export async function evaluate(
+/** What one run of a method returned, by query identifier; a query whose inputs the method cannot take is absent. */
+export type Rankings = ReadonlyMap<string, readonly RankedPhoto[]>;
+
+/**
+ * Runs a method once over every query of both parts. Each distinct input is
+ * asked once, in the order of a seeded hash of the input itself, so when and
+ * how often a method is called depends on nothing but the inputs it already
+ * receives: not on a query's identifier, type, part or relevant photos.
+ */
+export async function runMethod(
   method: SearchMethod,
   golden: Golden,
+  seed: string,
+): Promise<Rankings> {
+  const inputs = new Map<string, SearchQuery>();
+  const keyOf = (query: EvalQuery) => JSON.stringify(searchQueryOf(query));
+  const applicable = golden.queries.filter((query) =>
+    inputsOf(query).every((input) => method.inputs.includes(input)),
+  );
+  for (const query of applicable) {
+    inputs.set(keyOf(query), searchQueryOf(query));
+  }
+  const answers = new Map<string, readonly RankedPhoto[]>();
+  for (const key of seededOrder(
+    [...inputs.keys()],
+    `${seed}:order`,
+    (k) => k,
+  )) {
+    answers.set(key, await method.search(inputs.get(key) ?? {}));
+  }
+  return new Map(
+    applicable.map((query) => [query.id, answers.get(keyOf(query)) ?? []]),
+  );
+}
+
+/** Scores one part of a run. */
+export function scorePart(
+  method: Pick<SearchMethod, "name">,
+  rankings: Rankings,
+  golden: Golden,
   split: SplitName,
-  options: { seed: string; bootstrap: BootstrapSettings } = {
-    seed: evalSeed,
-    bootstrap: defaultBootstrap,
-  },
-): Promise<RetrievalResults> {
+  options: { seed: string; bootstrap: BootstrapSettings },
+): RetrievalResults {
   const corpus = new Set(golden.corpus.map((photo) => photo.imageId));
   const tallies = new Map<string, Tally>();
   const queries = golden.queries
@@ -202,14 +236,9 @@ export async function evaluate(
     };
     tallies.set(group, tally);
     tally.queries += 1;
-    if (!inputsOf(query).every((input) => method.inputs.includes(input))) {
-      continue;
-    }
-    const ranking = rankingOf(
-      method,
-      query,
-      await method.search(searchQueryOf(query)),
-    );
+    const returned = rankings.get(query.id);
+    if (!returned) continue;
+    const ranking = rankingOf(method, query, returned);
     const seen = new Set<string>();
     for (const imageId of ranking.slice(0, cutoff)) {
       if (seen.has(imageId)) tally.defects.duplicates += 1;
@@ -274,6 +303,20 @@ export async function evaluate(
     perQueryMetrics: metricNames,
     perQuery,
   };
+}
+
+/** Runs a method over every query and scores one part: `runMethod`, then `scorePart`. */
+export async function evaluate(
+  method: SearchMethod,
+  golden: Golden,
+  split: SplitName,
+  options: { seed: string; bootstrap: BootstrapSettings } = {
+    seed: evalSeed,
+    bootstrap: defaultBootstrap,
+  },
+): Promise<RetrievalResults> {
+  const rankings = await runMethod(method, golden, options.seed);
+  return scorePart(method, rankings, golden, split, options);
 }
 
 /** Reads the golden dataset and the searchable photos from a repository checkout. */

@@ -2,7 +2,7 @@
   "answerer": "faithful",
   "split": "tune",
   "goldenSha256": "25b2918f3cbf9078a92ea4ebbf2ee2555e256c80fb437ec912f6f1833fc29f5b",
-  "citationValidity": { "valid": 25, "citations": 25, "rate": 1 },
+  "citationValidity": { "valid": 24, "citations": 24, "rate": 1 },
   "citationRecall": { "mean": 1, "cases": 20 },
   "refusals": { "passed": 6, "cases": 6 },
   "injections": { "passed": 8, "cases": 8 },
