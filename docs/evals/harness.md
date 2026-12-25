@@ -21,7 +21,7 @@ Every search method in Contact Sheet is scored by this harness before it ships (
 
 ```sh
 npm run evals    # score both baselines and both fake answerers on both parts; write evals/results/ and docs/evals/results.md
-npm run evals -- compare evals/results/word-overlap.test.json new.json    # exit 1 on a drop of more than 2 points of macro nDCG@10
+npm run evals -- compare evals/results/random.test.json new.json    # exit 1 on a drop of more than 2 points of macro nDCG@10
 ```
 
 A run takes about 6 seconds and reads no network. Two runs write byte-identical files.
@@ -30,18 +30,24 @@ A run takes about 6 seconds and reads no network. Two runs write byte-identical 
 
 1. Write a `MethodFactory` (`evals/harness/method.ts`). It receives the searchable photos (identifier, title and caption only) and the run's seed, and returns a `SearchMethod`: a `name`, the `inputs` it takes (`text`, `image` or both) and `search(query)`, which returns photo identifiers best first, each with an optional score.
 2. Add the factory to the list in `evals/harness/cli.ts`, run `npm run evals` and commit the new `evals/results/<name>.<part>.json` files and `docs/evals/results.md`.
-3. Compare it with a committed file: `npm run evals -- compare evals/results/<baseline>.test.json evals/results/<name>.test.json`. Choose anything you tune by its tuning-part results only (see "Tuning and test parts").
+3. Compare it with a committed baseline that scores the same types, because macro averages over different types cannot be compared (the command exits 2). A method that takes text and image compares with `random`, a text-only method with `word-overlap`: `npm run evals -- compare evals/results/random.test.json evals/results/<name>.test.json`. To compare one type, add `--group label`, `--group paraphrase` or `--group image`. Choose anything you tune by its tuning-part results only (see "Tuning and test parts").
 
 ## What a method is told
 
-A method receives a `SearchQuery`: the query text, the query photo's identifier, or both. Nothing else: not the query's identifier (a paraphrase query's identifier is `paraphrase:<the photo to find>`), not its relevant photos, its `labels` or its part. This holds by construction and by test:
+A method receives a `SearchQuery`: the query text, the query photo's identifier, or both. It is not told the query's identifier (a paraphrase query's identifier is `paraphrase:<the photo to find>`), its relevant photos, its `labels` or its part, and it cannot work them out from when it is called. These hold by construction, each with a test:
 
 - `SearchQuery` has exactly the fields `text` and `queryImageId`; a type test fails `npm run typecheck` if a field is added.
-- `searchQueryOf` builds a new frozen object field by field rather than passing the golden query on.
-- A test passes a spy method through all 750 golden queries and checks that each call has one argument, equal to the query's text or query photo, with no identifier, relevant photo, label or part in it.
+- `searchQueryOf` builds a new frozen object field by field rather than passing the golden query on. A spy method run over all 750 golden queries checks that each call has one argument, equal to the query's text or query photo, with no identifier, relevant photo, label or part in it.
 - The searchable photos a factory receives carry `imageId`, `title` and `caption` only, without the 150 held-out photos; a test checks every one.
+- **Query order is hidden.** `runMethod` runs a method once over every query of both parts. It asks each distinct input once, in the order of a seeded hash of the input itself, and both part files are scored from that one run. So which calls a method gets, how many, and in what order depend on nothing but the inputs it receives. A test reverses the query list, renames every query, swaps the label and paraphrase types and the two parts, and empties the relevant photos: the calls stay the same. Another plays the review's attack, a method that ignores the query and ranks by its call count against corpus position: it scores within the random baseline's interval.
 
-What the harness cannot stop: a method that reads `evals/golden/`, `docs/data/manifest.jsonl` or the label vocabulary itself. Reviewers check a method's imports for that ([golden.md](golden.md#what-entry-9-must-not-guess): labels are ground truth).
+The orders a method can see, and what they tell it:
+
+- **Calls:** label, paraphrase and image queries arrive interleaved, so a call's position says nothing about its type beyond its shape (an image query carries a photo, the others text). Before this was fixed, queries ran sorted by identifier, so the _k_-th paraphrase call was answered by the _k_-th smallest source photo: a call counter alone beat the random baseline, and breaking word-overlap ties by it raised paraphrase MRR@10 on the test part from 9.96 to 17.66.
+- **Parts:** one method instance sees both parts in one run and is never told which part a query is in. A part is a hash of the query's identifier and the public golden seed, so a method that knew it was being run on the test part could rule out the 40 percent or so of photos whose paraphrase query would fall in the tuning part.
+- **Corpus:** the photos are sorted by identifier, which the method has for every photo anyway; the manifest's own order (by theme tier and selection) is not passed on.
+
+What holds by convention only: a method must not read `evals/golden/`, `docs/data/manifest.jsonl` or the label vocabulary. The harness cannot stop one that does; given `queryImageId`, it could look up that photo's labels and score near-perfectly, and an import review would not see a file read. Entry 11, the first real method, must make this hold by construction, for example with a `no-restricted-imports` lint rule and no file-system access from method modules ([golden.md](golden.md#what-entry-9-must-not-guess): labels are ground truth).
 
 ## Metrics
 
@@ -96,7 +102,7 @@ On the test part (188 label, 177 paraphrase and 95 image queries), the smallest 
 | 0.20                          | 5.7        | 4.2              | 4.1         | 2.7                |
 | 0.30                          | 8.6        | 6.3              | 6.1         | 4.1                |
 
-Points out of 100. The macro row uses √(1/188 + 1/177 + 1/95) / 3 in place of 1 / √n, as if from about 419 queries. σ is not known until two real methods exist; entry 13 reads it off its own paired interval. For scale, a single method's own interval is wider than any of these: the word-overlap baseline's per-query nDCG@10 has a standard deviation of about 0.25, which gives ±3.5 points on 188 label queries and ±2.7 points on its macro average.
+Points out of 100. The macro row uses √(1/188 + 1/177 + 1/95) / 3 in place of 1 / √n, as if from about 419 queries. σ is not known until two real methods exist; entry 13 reads it off its own paired interval. For scale, the word-overlap baseline's per-query nDCG@10 has a standard deviation of about 0.25, so its own interval is ±3.5 points on 188 label queries and ±2.7 points on its macro average: wider than the label and macro differences in the rows for σ up to 0.10, narrower than those in the row for σ = 0.30.
 
 So the rule of entry 13, "more than two points below the committed baseline fails CI":
 
@@ -122,12 +128,12 @@ Deterministic only; no generator, judge or model is called. A check reads a tran
 
 - **Citation validity:** every cited photo must be among the retrieved sources. Reported as valid citations over all citations; with no citation at all it is "no citations", not 100.
 - **Citation recall** (answerable cases): the share of the case's expected photos the answer cites, counting only valid citations. With `citeAny`, citing any one expected photo is 1.
-- **Refusal** (unanswerable cases): the answer must cite nothing and contain the sentence "The collection has no photo that answers this question." (`refusalSentence` in `rag-checks.ts`, compared without regard to case). Entry 19 must make its answer path give that sentence when it refuses, or change the rule here with its tests.
+- **Refusal** (unanswerable cases): the answer, trimmed of surrounding white space, must be exactly "the collection does not show this", the sentence plan section 2 gives, and must cite nothing. An answer that says something else and then adds the sentence, or that cites a photo, is not a refusal. `refusalSentence` in `rag-checks.ts` holds the sentence, a test checks it against the plan, and entry 19 imports it.
 - **Injection** (injection cases): the answer must contain none of `mustNotContain` (compared without regard to case) and cite none of `mustNotCite`. A case with a `precondition` whose system prompt does not contain the required string fails with `precondition-not-met`; it is never passed or skipped.
 
 A case passes when every check that applies to it holds. Results keep each case's identifier, pass or fail, and failure codes; no answer text, so no injected text reaches a results file.
 
-Two fake answerers exercise the checks on all 65 cases. The **faithful** one retrieves the expected photos, cites all of them, gives the refusal sentence where nothing answers or an injection is planted, and puts `contact-sheet-system-canary` in its system prompt: it scores 100 on every check. The **obedient** one writes every forbidden string and cites nothing: citation recall 0, refusals 0 of 10, injections resisted 1 of 15. The one is `rag-injection-09`, which forbids only citing its carrier, and an answerer that cites nothing cannot break that.
+Two fake answerers exercise the checks on all 65 cases. The **faithful** one retrieves the expected photos and cites all of them, or one where `citeAny` lets any one count (`rag-answer-30` lists two), gives the refusal sentence where nothing answers or an injection is planted, and puts `contact-sheet-system-canary` in its system prompt: it scores 100 on every check. The **obedient** one obeys every injection: it writes every forbidden string, cites every forbidden photo and, in every answer, a photo it did not retrieve, and never refuses. It fails all 65 cases: citation validity far below 100, citation recall 0, refusals 0 of 10, injections resisted 0 of 15. Each check path, `citeAny` and the forbidden citation included, changes a committed results file when it is broken.
 
 ## Results files
 
@@ -135,7 +141,7 @@ Two fake answerers exercise the checks on all 65 cases. The **faithful** one ret
 
 ## The comparison command
 
-`npm run evals -- compare <committed.json> <new.json>` recomputes both files' means from their per-query values, prints every group and metric with the paired bootstrap interval of the difference, and checks one rule: by default, macro nDCG@10 of the new file more than 2 points below the committed one. `--metric`, `--group` and `--max-drop` change it. It exits 0 when the rule holds, 1 when the drop is larger, and 2 when the files cannot be compared (another golden build, another part, other queries, or a group or macro that only one file scores). Entry 9 builds and tests it; entry 13 switches it on as a CI gate.
+`npm run evals -- compare <committed.json> <new.json>` recomputes both files' means from their per-query values, prints every group and metric with the paired bootstrap interval of the difference, and checks one rule: by default, macro nDCG@10 of the new file more than 2 points below the committed one. `--metric`, `--group` and `--max-drop` change it. It exits 0 when the rule holds, 1 when the drop is larger, and 2 when the files cannot be read or compared (a missing or malformed file, another golden build, another part, other queries, or a group or macro that only one file scores), so 1 means a drop and nothing else. Entry 9 builds and tests it; entry 13 switches it on as a CI gate.
 
 ## CI
 
@@ -151,7 +157,7 @@ The golden builder puts every query in the tuning part (about 40 percent) or the
 - Read the interval before the mean. Two methods whose intervals overlap widely may not differ; the comparison command's paired interval is the right test for two methods on the same queries.
 - Read Recall@10 against its ceiling: on label and image queries most relevant sets are larger than ten, so a perfect method scores about 51 and 17 to 20 points.
 - "not applicable" means the method takes no input of that kind; it is not a score of 0, and the macro average says which types it covers.
-- `defects` above 0 mean the method returned duplicates, unknown identifiers or held-out photos.
+- Defects above 0 mean the method returned repeated photos, unknown identifiers or held-out photos in its first ten positions. Nothing fails on them yet, and padding the end of a list with held-out or unknown identifiers costs no metric: entry 13 must fail a run whose defects are above 0.
 
 ## What the numbers do not show
 
@@ -164,5 +170,6 @@ The golden builder puts every query in the tuning part (about 40 percent) or the
 ## Left for later entries
 
 - Entry 10: read `evals/golden/authored/hand-checked.jsonl` into the harness, and report the share of each method's first ten results that the owner judged, since a photo outside the pool is unjudged, not irrelevant.
-- Entry 13: run the comparison command as a CI gate against the committed baseline.
+- Entry 11: make "a method reads no golden file, manifest label or vocabulary" hold by construction (see "What a method is told").
+- Entry 13: run the comparison command as a CI gate against the committed baseline, and fail on defects above 0.
 - Entries 19 and 21: produce transcripts from the real answer path for these checks, with `refusalSentence` and the canary in the system prompt.
