@@ -36,7 +36,7 @@ No sprocket holes, grain or handwriting fonts. Ink on warm paper, so the photos 
 
 ## Attribution as part of the design
 
-The credit sits under the photo like a magazine credit, with real links: the exact line from [the data README](../data/README.md#attribution-the-application-must-show). A facts card says who took the photo, what the licence allows and what was changed. Answers list cited frames with author and licence; the caption credit sits under every caption block and quoting answer. Every photo shown without its credit links to its credited page.
+The credit sits under the photo like a magazine credit, with real links: the exact line from [the data README](../data/README.md#attribution-the-application-must-show). A facts card says who took the photo, what the licence allows and what was changed. Answers list cited frames with author and licence; the caption credit sits under every caption block and quoting answer. Every collection photo shown without its credit links to its credited page.
 
 ## States every screen needs
 
