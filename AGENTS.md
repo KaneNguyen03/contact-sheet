@@ -11,6 +11,7 @@ Use Node 26 and npm.
 - Type-check (Worker types up to date, then `tsc -b`): `npm run typecheck`
 - Test: `npm test`
 - Build the front end and the Worker: `npm run build`
+- Evals (both baselines and the RAG checks; rewrites `evals/results/` and `docs/evals/results.md`): `npm run evals`. Compare two results files: `npm run evals -- compare <committed.json> <new.json>`.
 
 After a change to `wrangler.jsonc`, run `WRANGLER_SEND_METRICS=false npx wrangler types` and commit `worker-configuration.d.ts`.
 
@@ -23,6 +24,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `eslint-rules/`: local ESLint rules.
 - `ingest/`: the offline dataset ingestion script (`npm run ingest`).
 - `evals/golden/`: the golden dataset builder (`npm run golden`), its written inputs (`authored/`) and the files it builds (`data/`).
+- `evals/harness/`: the eval harness, metrics, baselines and RAG checks (`npm run evals`); `evals/results/`: the committed results files.
 - `docs/`: all documentation.
 
 ## Rules for every pull request

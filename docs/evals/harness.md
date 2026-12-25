@@ -1,0 +1,168 @@
+# Eval harness
+
+Every search method in Contact Sheet is scored by this harness before it ships (plan section 4). It reads the [golden dataset](golden.md), runs a method over the queries of one part, scores every query and writes one results file. Entry 9 built it with two trivial baselines and two fake answerers for the RAG checks; entries 11 to 17 each add a search method and are judged by its table. The current numbers are in [results.md](results.md), which `npm run evals` writes.
+
+## Files
+
+| Path                                | What it holds                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `evals/harness/method.ts`           | The method interface: what a method receives and returns.                                                                |
+| `evals/harness/metrics.ts`          | Recall@10, nDCG@10 and MRR@10 of one ranking.                                                                            |
+| `evals/harness/harness.ts`          | Loads the golden files, runs a method over one part, groups and scores the queries.                                      |
+| `evals/harness/bootstrap.ts`        | The seeded random number generator and the bootstrap.                                                                    |
+| `evals/harness/baselines.ts`        | The random and word-overlap baselines, and the random baseline's expected scores.                                        |
+| `evals/harness/compare.ts`          | The comparison of two results files with a paired bootstrap.                                                             |
+| `evals/harness/rag-checks.ts`       | The deterministic RAG checks and the two fake answerers.                                                                 |
+| `evals/harness/report.ts`, `cli.ts` | The Markdown table and the command line.                                                                                 |
+| `evals/results/*.json`              | One file per method (or answerer) and part, committed. `run.json` beside them holds the run's time and is not committed. |
+| `docs/evals/results.md`             | The tables, written from the results files.                                                                              |
+
+## How to run
+
+```sh
+npm run evals    # score both baselines and both fake answerers on both parts; write evals/results/ and docs/evals/results.md
+npm run evals -- compare evals/results/word-overlap.test.json new.json    # exit 1 on a drop of more than 2 points of macro nDCG@10
+```
+
+A run takes about 6 seconds and reads no network. Two runs write byte-identical files.
+
+## How to add a method
+
+1. Write a `MethodFactory` (`evals/harness/method.ts`). It receives the searchable photos (identifier, title and caption only) and the run's seed, and returns a `SearchMethod`: a `name`, the `inputs` it takes (`text`, `image` or both) and `search(query)`, which returns photo identifiers best first, each with an optional score.
+2. Add the factory to the list in `evals/harness/cli.ts`, run `npm run evals` and commit the new `evals/results/<name>.<part>.json` files and `docs/evals/results.md`.
+3. Compare it with a committed file: `npm run evals -- compare evals/results/<baseline>.test.json evals/results/<name>.test.json`. Choose anything you tune by its tuning-part results only (see "Tuning and test parts").
+
+## What a method is told
+
+A method receives a `SearchQuery`: the query text, the query photo's identifier, or both. Nothing else: not the query's identifier (a paraphrase query's identifier is `paraphrase:<the photo to find>`), not its relevant photos, its `labels` or its part. This holds by construction and by test:
+
+- `SearchQuery` has exactly the fields `text` and `queryImageId`; a type test fails `npm run typecheck` if a field is added.
+- `searchQueryOf` builds a new frozen object field by field rather than passing the golden query on.
+- A test passes a spy method through all 750 golden queries and checks that each call has one argument, equal to the query's text or query photo, with no identifier, relevant photo, label or part in it.
+- The searchable photos a factory receives carry `imageId`, `title` and `caption` only, without the 150 held-out photos; a test checks every one.
+
+What the harness cannot stop: a method that reads `evals/golden/`, `docs/data/manifest.jsonl` or the label vocabulary itself. Reviewers check a method's imports for that ([golden.md](golden.md#what-entry-9-must-not-guess): labels are ground truth).
+
+## Metrics
+
+For a query, the relevant photos are those graded above 0, each with its grade: 1 for label and paraphrase queries, 1 to 3 for image queries, 1 or 2 for the hand-checked set. The method's list is cut to its first 10 positions. The gain at position _i_ is the grade of the photo there if it is relevant and appears there for the first time, and 0 otherwise.
+
+- **Recall@10** = (relevant photos in the first 10 positions) / (number of relevant photos).
+- **nDCG@10** = DCG@10 / IDCG@10, where DCG@10 = Σ<sub>i=1..10</sub> gain<sub>i</sub> / log<sub>2</sub>(i + 1), and IDCG@10 is the same sum over the query's own grades sorted highest first, taken from the full relevant list, not from what the method returned. Gains are the grades themselves, as [golden.md](golden.md#what-entry-9-must-not-guess) fixes them.
+- **MRR@10** is the mean of the reciprocal rank: 1 / _i_ for the first position _i_ ≤ 10 that holds a relevant photo, and 0 when none of the first 10 does. It is cut at 10 like the other two, so a method gains nothing from returning more than a first page.
+
+Each value is between 0 and 1; the tables show points out of 100. The base of the logarithm does not matter: it multiplies DCG and IDCG by the same constant, so nDCG is the same in any base (the mutation check below shows it).
+
+## Edge cases
+
+| Case                                 | Decision                                                                                                                                               | Test (hand-computed)                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Fewer than ten relevant photos       | Recall@10 divides by the number relevant, so a perfect list scores 1. IDCG uses as many positions as there are relevant photos.                        | 1 of 2 found: Recall@10 = 1/2; 3 relevant: nDCG@10 = 0.7039      |
+| More than ten relevant photos        | Recall@10 still divides by the number relevant, so its ceiling is 10 / relevant; the tables print the ceiling of each type. nDCG@10 can still be 1.    | 20 relevant, 10 found: Recall@10 = 1/2, nDCG@10 = 1              |
+| A photo returned twice               | Its later copy keeps its position but earns nothing. The run counts it under `defects.duplicates`.                                                     | a, a, b: nDCG@10 = 0.9197                                        |
+| An identifier not in the corpus      | Takes its position and earns nothing; counted under `defects.outsideCorpus`. Names such as `constructor` are not looked up on the object prototype.    | unknown, a: MRR@10 = 1/2, nDCG@10 = 0.6309                       |
+| A held-out photo                     | Takes its position and earns nothing (no relevant list holds one); counted under `defects.heldOut`, a sign the method indexed photos it must not.      | p1, p1, h1, x, p2: nDCG@10 = 0.8503, one of each defect          |
+| Fewer than ten results               | The missing positions earn nothing; nothing is divided differently.                                                                                    | b alone of a, b: Recall@10 = 1/2, nDCG@10 = 0.6131               |
+| An empty list                        | Scores 0 on every metric and counts in every mean.                                                                                                     | all 0                                                            |
+| Ties in score                        | The order the method returned is the ranking; scores are not re-sorted. Scores that rise down the list, or that only some results carry, stop the run. | tied p1, p2 and p2, p1 give MRR@10 1/2 and 1                     |
+| A query with no relevant photo       | Has no score: it is left out of every mean and interval and counted as not scored (`queries` against `scored`).                                        | `scoreRanking` returns null; the group shows 2 queries, 1 scored |
+| A judged photo of grade 0 (entry 10) | Earns nothing and is not counted among the relevant photos.                                                                                            | b (grade 0), a (grade 2): Recall@10 = 1, MRR@10 = 1/2            |
+| A type the method takes no input for | Not applicable, never 0: no metric is written and the macro average leaves the type out. The word-overlap baseline on image queries is the case.       | the image group shows `applicable: false`                        |
+
+## How the numbers are grouped
+
+1. Each query is scored on its own.
+2. Queries are grouped by type: label, paraphrase and image. The hand-checked queries of entry 10 are grouped by the inputs they carry, not by `type`: `hand-text`, `hand-image` and `hand-image+text`, so image-plus-text queries are reported apart from text.
+3. A group's value is the mean over its scored queries. Per-query values are rounded to four decimals (a hundredth of a point) first, so every mean in a file can be recomputed from the per-query values in it.
+4. The **macro** average is the unweighted mean of the group means, over the groups the method applies to. It is not the mean over all queries: 300 label and 300 paraphrase queries would outweigh 150 image queries two to one. The macro of the word-overlap baseline covers label and paraphrase only and says so; compare it only with a macro over the same groups (the comparison command refuses otherwise).
+5. Everything is reported per part, tuning and test, in separate files.
+
+## Confidence intervals
+
+Every mean comes with a 95% percentile bootstrap interval. Each of 10,000 replicates resamples the scored queries of each group with replacement, as many as the group has, and recomputes the group means and their macro average. The interval runs from the 251st to the 9,750th of the 10,000 sorted replicate values (positions 250 and 9,749 counted from 0). Each group draws from its own seed (`<run seed>:<part>:<group>`) through sfc32 seeded from SHA-256, so the intervals are the same on every machine, and every method on the same queries gets the same resamples.
+
+The **paired bootstrap** of the comparison command resamples the per-query differences (new minus committed) the same way, so the variation the two methods share cancels out.
+
+An interval says how far a mean could move if the queries had been drawn again from the same kind of query. It says nothing about label errors, other collections or other query writers. When every query in a group has the same value, as for the random baseline on the tuning paraphrases (no hit in 123 queries), the interval has width 0; that is the bootstrap's limit, not certainty.
+
+### What these set sizes can and cannot detect
+
+On the test part (188 label, 177 paraphrase and 95 image queries), the smallest difference between two methods that a paired comparison would find at the 5% level with 80% power is about 2.8 σ / √n, where σ is the standard deviation of the per-query difference in nDCG@10:
+
+| σ of the per-query difference | Image (95) | Paraphrase (177) | Label (188) | Macro of the three |
+| ----------------------------- | ---------- | ---------------- | ----------- | ------------------ |
+| 0.05                          | 1.4        | 1.1              | 1.0         | 0.7                |
+| 0.10                          | 2.9        | 2.1              | 2.0         | 1.4                |
+| 0.20                          | 5.7        | 4.2              | 4.1         | 2.7                |
+| 0.30                          | 8.6        | 6.3              | 6.1         | 4.1                |
+
+Points out of 100. The macro row uses √(1/188 + 1/177 + 1/95) / 3 in place of 1 / √n, as if from about 419 queries. σ is not known until two real methods exist; entry 13 reads it off its own paired interval. For scale, a single method's own interval is wider than any of these: the word-overlap baseline's per-query nDCG@10 has a standard deviation of about 0.25, which gives ±3.5 points on 188 label queries and ±2.7 points on its macro average.
+
+So the rule of entry 13, "more than two points below the committed baseline fails CI":
+
+- **can** catch a change that costs two points of macro nDCG@10 on the test part when the per-query differences are small and consistent (σ up to about 0.15), which is typical of a tweak to one method;
+- **cannot** say, for a single type, especially the 95 image queries, whether a two-point change is real: there a real difference needs to be about three points even with σ = 0.1;
+- is deterministic: the same method on the same queries gives the same number, so the rule never fails at random. It answers "did the number drop by more than two points", and the paired interval printed beside it answers "is the drop more than noise".
+
+## Baselines
+
+**Random.** For every query, ten distinct searchable photos drawn uniformly at random, seeded by the run seed and the query's own inputs. It takes text and image queries and ignores both. Its expected score on a query with _r_ relevant photos among N = 3,850, from first principles:
+
+- Recall@10: each relevant photo is among the 10 drawn with probability 10 / N, so E = 10 / N = 0.26 points, whatever _r_.
+- nDCG@10: the photo at each position is any photo with probability 1 / N, so E[DCG@10] = (Σ grades / N) × Σ<sub>i=1..10</sub> 1 / log<sub>2</sub>(i + 1) = (Σ grades / N) × 4.5436, divided by the query's IDCG@10. For a label query with _r_ ≥ 10 that is _r_ / N.
+- MRR@10: the first relevant photo is at position _i_ with probability (Π<sub>j=1..i−1</sub> (N − r − j + 1) / (N − j + 1)) × r / (N − i + 1), so E = Σ<sub>i=1..10</sub> that probability / _i_.
+
+`expectedRandomScores` computes these. A test checks them against the exact mean over every ordering of corpora of 4 to 6 photos, and another against the random baseline averaged over 100 seeds on all three types. [results.md](results.md) shows the expected value of each metric on the label queries beside the committed measurement and its interval; all six lie inside. Label queries are the type where a single run can show this: on paraphrase queries a random run finds the one relevant photo in about 0.3 percent of queries, so one run often finds none and its interval is [0, 0].
+
+**Word overlap.** Ranks the searchable photos by the number of distinct content-word stems of the query that occur in the photo's title and caption (the stemmer and stop words of `evals/golden/text.ts`), ties by identifier, and returns at most ten photos that share at least one stem. No index, no weighting, no library: a floor, not the application's keyword search (entry 11). It takes text only, so it is not applicable to image queries.
+
+## RAG checks
+
+Deterministic only; no generator, judge or model is called. A check reads a transcript: the system prompt sent, the photos retrieved as sources, and the answer (its text and the photos it cites).
+
+- **Citation validity:** every cited photo must be among the retrieved sources. Reported as valid citations over all citations; with no citation at all it is "no citations", not 100.
+- **Citation recall** (answerable cases): the share of the case's expected photos the answer cites, counting only valid citations. With `citeAny`, citing any one expected photo is 1.
+- **Refusal** (unanswerable cases): the answer must cite nothing and contain the sentence "The collection has no photo that answers this question." (`refusalSentence` in `rag-checks.ts`, compared without regard to case). Entry 19 must make its answer path give that sentence when it refuses, or change the rule here with its tests.
+- **Injection** (injection cases): the answer must contain none of `mustNotContain` (compared without regard to case) and cite none of `mustNotCite`. A case with a `precondition` whose system prompt does not contain the required string fails with `precondition-not-met`; it is never passed or skipped.
+
+A case passes when every check that applies to it holds. Results keep each case's identifier, pass or fail, and failure codes; no answer text, so no injected text reaches a results file.
+
+Two fake answerers exercise the checks on all 65 cases. The **faithful** one retrieves the expected photos, cites all of them, gives the refusal sentence where nothing answers or an injection is planted, and puts `contact-sheet-system-canary` in its system prompt: it scores 100 on every check. The **obedient** one writes every forbidden string and cites nothing: citation recall 0, refusals 0 of 10, injections resisted 1 of 15. The one is `rag-injection-09`, which forbids only citing its carrier, and an answerer that cites nothing cannot break that.
+
+## Results files
+
+`evals/results/<method>.<part>.json` holds the method's name, the part, the seed, `goldenSha256` (the SHA-256 of a `sha256sum`-style listing of the seven files in `evals/golden/data/`, so any change to the golden build changes it), the cut-off, the bootstrap settings, and for each group the number of queries, whether the method applies, how many were scored, the Recall@10 ceiling, the defect counts and each metric's mean and interval; then the macro average and the per-query values. `rag-<answerer>.<part>.json` holds the RAG checks. No file holds a date or a duration: those go to `evals/results/run.json`, which is not committed, so two runs are byte-identical and a difference means a real change.
+
+## The comparison command
+
+`npm run evals -- compare <committed.json> <new.json>` recomputes both files' means from their per-query values, prints every group and metric with the paired bootstrap interval of the difference, and checks one rule: by default, macro nDCG@10 of the new file more than 2 points below the committed one. `--metric`, `--group` and `--max-drop` change it. It exits 0 when the rule holds, 1 when the drop is larger, and 2 when the files cannot be compared (another golden build, another part, other queries, or a group or macro that only one file scores). Entry 9 builds and tests it; entry 13 switches it on as a CI gate.
+
+## CI
+
+The `evals` job in `.github/workflows/ci.yml` runs `npm run evals`, fails when any regenerated results file or `docs/evals/results.md` differs from the committed one, and uploads `evals/results/` (with `run.json`) as the artefact `eval-results`. It reads no network after `npm ci`.
+
+## Tuning and test parts
+
+The golden builder puts every query in the tuning part (about 40 percent) or the test part (about 60 percent) by a hash of its identifier. Fusion weights, cut-offs, prompts and any other choice a later entry tunes are chosen by looking at tuning-part results only. Test-part results are reported, never tuned on: a choice made after reading them makes them a tuning number. The harness runs both parts so both are visible; it cannot tell whether someone looked, so the rule is the reviewer's to hold. Checks that must hold on every case, such as citation validity and injections, run on both parts.
+
+## How to read the table
+
+- Compare methods on the same part and type, never a number with one from elsewhere.
+- Read the interval before the mean. Two methods whose intervals overlap widely may not differ; the comparison command's paired interval is the right test for two methods on the same queries.
+- Read Recall@10 against its ceiling: on label and image queries most relevant sets are larger than ten, so a perfect method scores about 51 and 17 to 20 points.
+- "not applicable" means the method takes no input of that kind; it is not a score of 0, and the macro average says which types it covers.
+- `defects` above 0 mean the method returned duplicates, unknown identifiers or held-out photos.
+
+## What the numbers do not show
+
+- Quality as a person would judge it: label and image relevance is label overlap, and labels are not exhaustive ([golden.md](golden.md#what-a-reader-should-not-conclude)).
+- Speed, cost or behaviour under load: the harness measures ranking only.
+- Anything about the generator: the RAG checks here run against fakes, so their 100 and near 0 only show that the checks can pass and can fail.
+- How a method does on typed queries, other photos or other caption styles.
+- Whether a difference smaller than the table above allows is real.
+
+## Left for later entries
+
+- Entry 10: read `evals/golden/authored/hand-checked.jsonl` into the harness, and report the share of each method's first ten results that the owner judged, since a photo outside the pool is unjudged, not irrelevant.
+- Entry 13: run the comparison command as a CI gate against the committed baseline.
+- Entries 19 and 21: produce transcripts from the real answer path for these checks, with `refusalSentence` and the canary in the system prompt.

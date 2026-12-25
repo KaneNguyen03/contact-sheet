@@ -10,7 +10,8 @@
     "typecheck": "WRANGLER_SEND_METRICS=false wrangler types --check && tsc -b",
     "test": "vitest run",
     "ingest": "node ingest/cli.ts",
-    "golden": "node evals/golden/cli.ts"
+    "golden": "node evals/golden/cli.ts",
+    "evals": "node evals/harness/cli.ts"
   },
   "dependencies": {
     "hono": "5.0.5",
