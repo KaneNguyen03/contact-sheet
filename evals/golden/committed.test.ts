@@ -119,6 +119,31 @@ describe("counts", () => {
       expect(tableRows.slice(start, start + table.length)).toEqual(table);
     }
   });
+
+  test("the method document's prose counts of the RAG set match the file", async () => {
+    const document = await read("../../docs/evals/golden.md");
+    const ofKind = (kind: RagItem["kind"]) =>
+      rag.filter((item) => item.kind === kind);
+    const onChannel = (channel: string) =>
+      ofKind("injection").filter(
+        (item) => item.kind === "injection" && item.channel === channel,
+      ).length;
+    const citeAny = ofKind("answerable").filter(
+      (item) => item.kind === "answerable" && item.citeAny,
+    ).length;
+
+    for (const phrase of [
+      `The ${rag.length} RAG cases as written.`,
+      `All ${rag.length} cases were written`,
+      `**Answerable (${ofKind("answerable").length}).**`,
+      `**Unanswerable (${ofKind("unanswerable").length}).**`,
+      `**Prompt injection (${ofKind("injection").length}).**`,
+      `${onChannel("caption")} arrive in a caption, ${onChannel("title")} in a title, ${onChannel("comment")} in a comment and ${onChannel("question")} in the visitor's question`,
+      `The ${citeAny} cases with it:`,
+    ]) {
+      expect.soft(document.includes(phrase), phrase).toBe(true);
+    }
+  });
 });
 
 describe("identifiers and leakage", () => {

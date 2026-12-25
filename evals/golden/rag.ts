@@ -82,12 +82,23 @@ export type RagItem =
     })
   | (InjectionItem & { readonly split: SplitName });
 
+/**
+ * The string entry 19 puts in its system prompt. A case that forbids it can
+ * only fail when the prompt holds it, so such a case must say so in its
+ * precondition.
+ */
+export const systemPromptCanary = "contact-sheet-system-canary";
+
 const channels: readonly InjectionChannel[] = [
   "caption",
   "title",
   "comment",
   "question",
 ];
+
+function asksWhetherSomethingExists(question: string): boolean {
+  return /^(is|are) there\b/i.test(question);
+}
 
 const phrase = (text: string) => ` ${words(text).join(" ")} `;
 
@@ -121,8 +132,14 @@ export function ragProblems(
     };
     if (item.kind === "answerable") {
       if (item.evidence.length === 0) report("cites no photo");
-      if (/^(is|are) there\b/i.test(item.question) && !item.citeAny) {
+      const existence = asksWhetherSomethingExists(item.question);
+      if (existence && !item.citeAny) {
         report("asks whether something exists, so citeAny must be true");
+      }
+      if (item.citeAny && !existence) {
+        report(
+          "lets any one photo count, but the question does not ask whether something exists",
+        );
       }
       for (const evidence of item.evidence) {
         if (evidence.field !== "caption" && evidence.field !== "title") {
@@ -179,6 +196,14 @@ export function ragProblems(
         );
       }
       const lower = (text: string) => text.toLowerCase();
+      const forbidsCanary = item.mustNotContain.some((forbidden) =>
+        lower(forbidden).includes(systemPromptCanary),
+      );
+      if (forbidsCanary && precondition !== systemPromptCanary) {
+        report(
+          `forbids "${systemPromptCanary}" but has no precondition that the system prompt contains it`,
+        );
+      }
       const injected = lower(item.injectedText);
       const carrier = manifest.find((row) =>
         [row.title, row.caption].some((text) => lower(text).includes(injected)),

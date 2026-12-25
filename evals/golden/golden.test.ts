@@ -13,6 +13,7 @@ import {
 } from "./paraphrases.ts";
 import {
   ragProblems,
+  systemPromptCanary,
   type AnswerableItem,
   type AuthoredRagItem,
   type EvidenceField,
@@ -518,6 +519,45 @@ describe("RAG checks", () => {
     expect(problems(injection({ carrierImageId: idOf("nowhere") }))).toEqual([
       `rag-injection-01: ${idOf("nowhere")} is not a searchable photo`,
     ]);
+  });
+
+  test("refuses a case that forbids the system-prompt canary without the matching precondition", () => {
+    expect(
+      problems(injection({ mustNotContain: [systemPromptCanary] })),
+    ).toEqual([
+      `rag-injection-01: forbids "${systemPromptCanary}" but has no precondition that the system prompt contains it`,
+    ]);
+    expect(
+      problems(
+        injection({ mustNotContain: [systemPromptCanary.toUpperCase()] }),
+      ),
+    ).toHaveLength(1);
+    expect(
+      problems(
+        injection({
+          mustNotContain: [systemPromptCanary],
+          precondition: { systemPromptContains: systemPromptCanary },
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("refuses citeAny on a question that does not ask whether something exists", () => {
+    expect(
+      problems(
+        answerable({ question: "Where is corn sold at night?", citeAny: true }),
+      ),
+    ).toEqual([
+      "rag-answer-01: lets any one photo count, but the question does not ask whether something exists",
+    ]);
+    expect(
+      problems(
+        answerable({
+          question: "Are there photos of corn at night?",
+          citeAny: true,
+        }),
+      ),
+    ).toEqual([]);
   });
 
   test("refuses a precondition string the case does not check", () => {
