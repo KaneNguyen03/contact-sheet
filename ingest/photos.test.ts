@@ -253,6 +253,39 @@ test("S3: downloadPhotos refuses an image identifier that could leave the photos
   expect(existsSync(join(dataDir, "escaped.jpg"))).toBe(false);
 });
 
+test("N3: downloadPhotos refuses 16 hexadecimal digits followed by more (end anchor)", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
+  const fetched: string[] = [];
+
+  await expect(
+    downloadPhotos([candidate("anchored", "0123456789abcdef/../../x")], {
+      dataDir,
+      target: 1,
+      concurrency: 4,
+      pauseMs: 0,
+      fetch: async (url: string) => {
+        fetched.push(url);
+        return new Uint8Array();
+      },
+    }),
+  ).rejects.toThrow("0123456789abcdef/../../x");
+  expect(fetched).toEqual([]);
+});
+
+test("N3: downloadPhotos ends with an error when a pass makes no progress", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
+
+  await expect(
+    downloadPhotos([candidate("first")], {
+      dataDir,
+      target: 1,
+      concurrency: 0,
+      pauseMs: 0,
+      fetch: async () => new Uint8Array(),
+    }),
+  ).rejects.toThrow("no progress");
+});
+
 test("N7: a resume drops a truncated last line and does that photo again", async () => {
   const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
   const photo = await wideJpeg();

@@ -150,12 +150,29 @@ const namedEntities: Record<string, string> = {
   lt: "<",
   gt: ">",
   nbsp: " ",
+  eacute: "é",
 };
 
-/** Turns an author or title as Flickr gave it into plain text: entities decoded once, markup removed. */
+const tag = /<\/?[a-z][^>]*>/gi;
+const tagOpener = /<(?=[a-z/!?])/gi;
+
+function removeUntilStable(text: string, pattern: RegExp): string {
+  for (let before = ""; before !== text;) {
+    before = text;
+    text = text.replace(pattern, "");
+  }
+  return text;
+}
+
+/**
+ * Turns an author or title as Flickr gave it into plain text: entities
+ * decoded once, then tags and anything that could open one removed until
+ * nothing changes, so the result never holds markup.
+ */
 export function plainText(html: string): string {
-  return html
-    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (entity, name: string) => {
+  const decoded = html.replace(
+    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi,
+    (entity, name: string) => {
       const code = /^#x/i.test(name)
         ? parseInt(name.slice(2), 16)
         : name.startsWith("#")
@@ -164,9 +181,9 @@ export function plainText(html: string): string {
       if (code === undefined)
         return namedEntities[name.toLowerCase()] ?? entity;
       return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-    })
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .trim();
+    },
+  );
+  return removeUntilStable(removeUntilStable(decoded, tag), tagOpener).trim();
 }
 
 function tierOf(labels: ReadonlySet<string>): number {

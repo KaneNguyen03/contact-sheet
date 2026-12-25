@@ -235,6 +235,7 @@ export async function downloadPhotos(
 
   let next = 0;
   while (rows.length < options.target && next < candidates.length) {
+    const start = next;
     const batch: Candidate[] = [];
     while (
       next < candidates.length &&
@@ -253,6 +254,11 @@ export async function downloadPhotos(
         attempted.add(candidate.imageId);
         batch.push(candidate);
       }
+    }
+    if (next === start) {
+      throw new Error(
+        `no progress at candidate ${next} with ${rows.length} of ${options.target} photos`,
+      );
     }
     if (batch.length === 0) continue;
     for (const result of await Promise.all(batch.map(tryOne))) {

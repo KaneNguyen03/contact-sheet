@@ -80,6 +80,22 @@ describe("S3: identifiers and file names", () => {
     ]);
   });
 
+  test("N3: refuses 16 hexadecimal digits followed by more (end anchor)", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "manifest-"));
+    const photosDir = join(dataDir, "photos");
+    await mkdir(join(photosDir, "0123456789abcdef"), { recursive: true });
+    await writeFile(join(dataDir, "x.jpg"), photo);
+    const anchored = {
+      ...row,
+      imageId: "0123456789abcdef/../../x",
+      file: "0123456789abcdef/../../x.jpg",
+    };
+
+    expect(await verifyManifest([anchored], photosDir)).toEqual([
+      "0123456789abcdef/../../x: imageId is not 16 hexadecimal digits",
+    ]);
+  });
+
   test("verifyManifest does not read a file outside the photos folder", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "manifest-"));
     const photosDir = join(dataDir, "photos");

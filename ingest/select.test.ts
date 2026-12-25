@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
-import { selectCandidates } from "./select.ts";
+import { plainText, selectCandidates } from "./select.ts";
 import { sourceFiles } from "./sources.ts";
 import { ccBy20, namedClasses } from "./theme.ts";
 
@@ -304,6 +304,26 @@ describe("selectCandidates", () => {
     ).rejects.toThrow("../escaped");
   });
 
+  test("N3: refuses 16 hexadecimal digits followed by more (end anchor)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "select-bad-id-"));
+    await writeSources(
+      dir,
+      {
+        validation: [{ name: "anchored", labels: [[streetFood, 1]] }],
+        test: [],
+      },
+      () => "0123456789abcdef/../../x",
+    );
+
+    await expect(
+      selectCandidates(dir, {
+        splits: ["validation", "test"],
+        seed: "contact-sheet",
+        removedOnRequest: new Set(),
+      }),
+    ).rejects.toThrow("0123456789abcdef/../../x");
+  });
+
   test("orders by tier, then by the seeded hash, the same on every run", async () => {
     const first = await select();
     const second = await select();
@@ -358,4 +378,22 @@ describe("selectCandidates", () => {
       ].sort((a, b) => (a.id < b.id ? -1 : 1)),
     );
   });
+});
+
+test("N2: plainText never returns markup and decodes the listed entities", () => {
+  const inputs = [
+    "&lt;&lt;b&gt;img src=x onerror=alert(1)&gt;",
+    "Bob &lt;bob&gt; Smith",
+    "caf&eacute; &lt;3",
+    "&lt;img src=x onerror=alert(1)",
+    "&lt;&lt;b",
+    "&lt;!-- x --&gt;&lt;/b&gt;",
+  ];
+
+  expect(plainText(inputs[0] ?? "")).toBe("");
+  expect(plainText(inputs[1] ?? "")).toBe("Bob  Smith");
+  expect(plainText(inputs[2] ?? "")).toBe("café <3");
+  for (const input of inputs) {
+    expect(plainText(input)).not.toMatch(/<[a-z/!?]/i);
+  }
 });
