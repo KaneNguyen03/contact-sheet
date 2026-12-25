@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your photo and “night market” · Contact Sheet</title>
+    <link rel="stylesheet" href="../../../src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <svg class="visually-hidden" aria-hidden="true" focusable="false">
+      <symbol id="i-image" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="m21 16-5-5-9 9" />
+      </symbol>
+      <symbol id="i-image-add" viewBox="0 0 24 24">
+        <path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="m21 16-5-5-9 9M18 2v6M15 5h6" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-ask" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H10l-6 4z" />
+        <path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1.1M12 14h.01" />
+      </symbol>
+      <symbol id="i-words" viewBox="0 0 24 24">
+        <path d="M5 7V5h14v2M12 5v14M9 19h6" />
+      </symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24">
+        <path d="M5 21V4h11l-2 4 2 4H5" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="M19 12H5m6-6-6 6 6 6" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M5 12h14m-6-6 6 6-6 6" />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 24 24">
+        <path
+          d="M7 10v10H4V10zm0 0 4-7c1.5 0 2.5 1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 6.8a2 2 0 0 1-2 1.9H7"
+        />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24">
+        <path
+          d="M17 14V4h3v10zm0 0-4 7c-1.5 0-2.5-1-2.2-2.6l.6-3.4H5a2 2 0 0 1-2-2.3l1.2-6.8a2 2 0 0 1 2-1.9H17"
+        />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M7 7l10 10M17 7 7 17" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6z" />
+        <path d="M9 12h6" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3 2 20h20z" />
+        <path d="M12 10v4m0 3h.01" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path
+          d="M14 4h6v6m0-6-9 9m7 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+        />
+      </symbol>
+      <symbol id="i-retry" viewBox="0 0 24 24">
+        <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+      </symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24">
+        <path
+          d="M4 17h3l10-10h3m-3-3 3 3-3 3M4 7h3l3 3m4 4 3 3h3m-3-3 3 3-3 3"
+        />
+      </symbol>
+    </svg>
+    <header class="topbar">
+      <div class="page topbar-inner">
+        <a class="wordmark" href="home.html">
+          <svg class="wordmark-mark" viewBox="0 0 30 30" aria-hidden="true">
+            <rect class="cell" x="2" y="9" width="7.5" height="5.5" rx="0.6" />
+            <rect
+              class="cell"
+              x="11.25"
+              y="9"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell cell-picked"
+              x="20.5"
+              y="9"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="2"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="11.25"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="20.5"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <path
+              class="ring"
+              d="M20.4 16.3c3 .6 6.8.3 8.5-.9 1.3-1.6.9-5.7-.9-6.9-2.6-1.2-6.9-1.1-8.6.2-1.4 1.4-1.3 5.5.5 7 1 .8 2.3 1.1 3.4 1.2"
+            />
+          </svg>
+          Contact Sheet
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="home.html" aria-current="page">Collection</a>
+          <a href="#">Evals</a>
+          <a href="#">Status</a>
+          <a href="#">About</a>
+        </nav>
+        <div class="topbar-actions">
+          <a class="button button-secondary signin-link" href="#">Sign in</a>
+          <button
+            class="button button-quiet button-icon menu-button"
+            type="button"
+            aria-label="Menu"
+          >
+            <svg class="icon"><use href="#i-menu" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="page results-head" aria-labelledby="results-title">
+        <form class="composer" role="search" action="search.html">
+          <span class="composer-attached">
+            <img
+              src="photos/f9de05b5232913a8.jpg"
+              alt="Your photo: meat skewers in a charcoal grill"
+            />
+            <span class="composer-attached-text">Your photo</span>
+            <button
+              class="composer-remove"
+              type="button"
+              aria-label="Remove your photo"
+            >
+              <svg class="icon icon-sm"><use href="#i-close" /></svg>
+            </button>
+          </span>
+          <label class="composer-field">
+            <span class="visually-hidden">Words or a question</span>
+            <input type="search" name="q" value="night market" />
+          </label>
+          <button class="button button-primary" type="submit">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <span class="composer-submit-label">Search</span>
+          </button>
+        </form>
+
+        <h1 class="results-title" id="results-title">
+          Your photo
+          <img class="query-thumb" src="photos/f9de05b5232913a8.jpg" alt="" />
+          and “night market”
+        </h1>
+        <p class="section-meta">
+          Best 12 of 4,000 <span class="theme-name">street food</span> photos ·
+          words and picture searched together
+        </p>
+        <div class="legend">
+          <div
+            class="filters"
+            role="group"
+            aria-label="Show by how they matched"
+          >
+            <button class="chip" type="button" aria-pressed="true">
+              All <span class="chip-count">12</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              <svg class="icon icon-sm"><use href="#i-words" /></svg
+              ><svg class="icon icon-sm">
+                <use href="#i-image" /></svg
+              >Both <span class="chip-count">2</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              <svg class="icon icon-sm"><use href="#i-words" /></svg>Words
+              <span class="chip-count">4</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              <svg class="icon icon-sm"><use href="#i-image" /></svg>Picture
+              <span class="chip-count">6</span>
+            </button>
+          </div>
+          <p class="legend-note">
+            Words: your words are in the title, caption or a comment. Picture:
+            it looks like your photo. Both: both at once, ranked first.
+          </p>
+        </div>
+      </section>
+
+      <div class="page results-layout">
+        <aside class="answer" aria-labelledby="answer-title">
+          <div class="answer-head">
+            <h2 class="answer-title" id="answer-title">
+              <svg class="icon"><use href="#i-ask" /></svg>Answer
+            </h2>
+            <span class="section-meta">from frames 1–8</span>
+          </div>
+          <div class="answer-body">
+            <p>
+              One frame is titled as a night market: a Taipei stall whose title
+              lists oyster omelettes, corn, gourds and kabobs
+              <a class="cite" href="#r1" aria-label="Frame 1">1</a>.
+            </p>
+            <p>
+              Skewers over coal, like your photo, appear in
+              <a class="cite" href="#r3" aria-label="Frame 3">3</a>;
+              <a class="cite" href="#r4" aria-label="Frame 4">4</a> shows
+              chicken and shrimp kabobs and
+              <a class="cite" href="#r8" aria-label="Frame 8">8</a> skewers on a
+              grill. None of their titles or captions says where or when they
+              were taken.
+            </p>
+            <p>
+              <a class="cite" href="#r2" aria-label="Frame 2">2</a> was grilled
+              on a Saturday night over charcoal, but shows steaks rather than
+              skewers. <a class="cite" href="#r5" aria-label="Frame 5">5</a> and
+              <a class="cite" href="#r7" aria-label="Frame 7">7</a> match only
+              the word market: a market kitchen in Bangkok and a Laotian bowl
+              from a Sunday market in French Guiana. Their captions mention no
+              skewers.
+            </p>
+          </div>
+          <ol class="answer-sources" aria-label="Cited frames">
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/402ab90089364b4b.jpg" alt="" /><span
+                  class="cite"
+                  >1</span
+                ><span class="source-text"
+                  ><span class="source-title"
+                    >Oyster omlettes, corn, gourds, kabobs and other Taipei
+                    night market eats</span
+                  ><span class="source-by"
+                    >Jennifer 8. Lee · CC BY 2.0</span
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/c5d982ea122bd157.jpg" alt="" /><span
+                  class="cite"
+                  >2</span
+                ><span class="source-text"
+                  ><span class="source-title"
+                    >365 Days Project 188/365: Saturday Night Grilling</span
+                  ><span class="source-by">_BuBBy_ · CC BY 2.0</span></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/478a2390aac92520.jpg" alt="" /><span
+                  class="cite"
+                  >3</span
+                ><span class="source-text"
+                  ><span class="source-title">market8</span
+                  ><span class="source-by">whiz-ka · CC BY 2.0</span></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/635118718652f9f5.jpg" alt="" /><span
+                  class="cite"
+                  >4</span
+                ><span class="source-text"
+                  ><span class="source-title">Chicken and Shrimp Kabobs</span
+                  ><span class="source-by"
+                    >Michael Napoleon · CC BY 2.0</span
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/850c372eea37d774.jpg" alt="" /><span
+                  class="cite"
+                  >5</span
+                ><span class="source-text"
+                  ><span class="source-title">Kitchen at Bangkok Market</span
+                  ><span class="source-by"
+                    >Iwan Gabovitch · CC BY 2.0</span
+                  ></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/8d800c4ddbc12cf6.jpg" alt="" /><span
+                  class="cite"
+                  >7</span
+                ><span class="source-text"
+                  ><span class="source-title"
+                    >Laotian bowl of Pheu Hmong Sunday Market French
+                    Guiana</span
+                  ><span class="source-by">amanderson2 · CC BY 2.0</span></span
+                ></a
+              >
+            </li>
+            <li>
+              <a class="source" href="photo.html"
+                ><img src="photos/e0e5c230fce75698.jpg" alt="" /><span
+                  class="cite"
+                  >8</span
+                ><span class="source-text"
+                  ><span class="source-title">Kabobs on the barby....</span
+                  ><span class="source-by"
+                    >Glenn Dettwiler · CC BY 2.0</span
+                  ></span
+                ></a
+              >
+            </li>
+          </ol>
+          <p class="annotation-credit">
+            Captions:
+            <a href="https://google.github.io/localized-narratives/"
+              >Localized Narratives</a
+            >, from J. Pont-Tuset, J. Uijlings, S. Changpinyo, R. Soricut and V.
+            Ferrari, “Connecting Vision and Language with Localized Narratives”,
+            ECCV 2020; Google,
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a
+            >. Labels:
+            <a href="https://storage.googleapis.com/openimages/web/index.html"
+              >Open Images V7</a
+            >, Google LLC,
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a
+            >.
+          </p>
+          <div class="answer-foot">
+            <span>Useful?</span>
+            <button
+              class="button button-quiet"
+              type="button"
+              aria-label="Yes, useful"
+            >
+              <svg class="icon icon-sm"><use href="#i-up" /></svg>
+            </button>
+            <button
+              class="button button-quiet"
+              type="button"
+              aria-label="No, not useful"
+            >
+              <svg class="icon icon-sm"><use href="#i-down" /></svg>
+            </button>
+            <a href="#">How this answer was made</a>
+          </div>
+        </aside>
+
+        <ol class="sheet results-grid" aria-label="Results">
+          <li class="frame" id="r1">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/402ab90089364b4b.jpg"
+                    alt="Skewers in a glass case at a night market stall" /></span
+                ><svg
+                  class="frame-ring"
+                  viewBox="0 0 100 75"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    class="pencil"
+                    d="M9 6c25-3.5 61-4 84-1 4.5 17 5 47 2 64.5-25 3.5-63 4-89.5 1-3-18.5-3.5-44.5-1-62C9 4.5 22 3.6 34 4.2"
+                  /></svg
+                ><span class="cite frame-cite">1</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">01</span>
+              <span class="match match-both"
+                ><svg class="icon"><use href="#i-words" /></svg
+                ><svg class="icon"><use href="#i-image" /></svg>Both</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “Taipei <mark>night market</mark> eats” · looks like
+              your photo
+            </p>
+          </li>
+          <li class="frame" id="r2">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/c5d982ea122bd157.jpg"
+                    alt="Steaks on a grill over charcoal and flames" /></span
+                ><span class="cite frame-cite">2</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">02</span>
+              <span class="match match-both"
+                ><svg class="icon"><use href="#i-words" /></svg
+                ><svg class="icon"><use href="#i-image" /></svg>Both</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “Saturday <mark>Night</mark> Grilling” · looks like your
+              photo
+            </p>
+          </li>
+          <li class="frame" id="r3">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/478a2390aac92520.jpg"
+                    alt="Hands turning meat skewers over coal" /></span
+                ><span class="cite frame-cite">3</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">03</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">
+              Looks like your photo. Its title “market8” is one word, so no word
+              match.
+            </p>
+          </li>
+          <li class="frame" id="r4">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/635118718652f9f5.jpg"
+                    alt="Raw chicken and shrimp kebabs with peppers and tomatoes in a glass dish" /></span
+                ><span class="cite frame-cite">4</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">04</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">Looks like your photo</p>
+          </li>
+          <li class="frame" id="r5">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/850c372eea37d774.jpg"
+                    alt="A market kitchen with baskets, pots and banners" /></span
+                ><span class="cite frame-cite">5</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">05</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-words" /></svg>Words</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “Kitchen at Bangkok <mark>Market</mark>”
+            </p>
+          </li>
+          <li class="frame" id="r6">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/17fddca1d7a3d9b4.jpg"
+                    alt="Meat and vegetable skewers smoking on a barbecue" /></span
+              ></span>
+            </a>
+            <div class="frame-rebate">
+              <span class="frame-number">06</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">Looks like your photo</p>
+          </li>
+          <li class="frame" id="r7">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/8d800c4ddbc12cf6.jpg"
+                    alt="A bowl of noodle soup with shrimp and chopsticks on a checked tablecloth" /></span
+                ><span class="cite frame-cite">7</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">07</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-words" /></svg>Words</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “…Pheu Hmong Sunday <mark>Market</mark> French Guiana”
+            </p>
+          </li>
+          <li class="frame" id="r8">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/e0e5c230fce75698.jpg"
+                    alt="Meat and vegetable kebabs on a blue grill" /></span
+                ><span class="cite frame-cite">8</span></span
+              ></a
+            >
+            <div class="frame-rebate">
+              <span class="frame-number">08</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">Looks like your photo</p>
+          </li>
+          <li class="frame wide-only" id="r9">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/b8e0653a90a2b034.jpg"
+                    alt="A hand holding a sausage in a bun with ketchup and mustard" /></span
+              ></span>
+            </a>
+            <div class="frame-rebate">
+              <span class="frame-number">09</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-words" /></svg>Words</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “German <mark>Market</mark> Sausage”
+            </p>
+          </li>
+          <li class="frame wide-only" id="r10">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/fb798720acb4c2dd.jpg"
+                    alt="Two tacos with salsa, lime and radishes on a plate" /></span
+              ></span>
+            </a>
+            <div class="frame-rebate">
+              <span class="frame-number">10</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-words" /></svg>Words</span
+              >
+            </div>
+            <p class="match-detail">
+              Title has “…international 2000 <mark>market</mark> in Chula Vista”
+            </p>
+          </li>
+          <li class="frame wide-only" id="r11">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/1979192da02a1441.jpg"
+                    alt="Chicken skewers and wings on a grill" /></span
+              ></span>
+            </a>
+            <div class="frame-rebate">
+              <span class="frame-number">11</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">Looks like your photo</p>
+          </li>
+          <li class="frame wide-only" id="r12">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/cc97b7415677f45c.jpg"
+                    alt="Glazed pork skewers on a plate" /></span
+              ></span>
+            </a>
+            <div class="frame-rebate">
+              <span class="frame-number">12</span>
+              <span class="match"
+                ><svg class="icon"><use href="#i-image" /></svg>Picture</span
+              >
+            </div>
+            <p class="match-detail">Looks like your photo</p>
+          </li>
+        </ol>
+      </div>
+
+      <div class="page more">
+        <button class="button button-secondary" type="button">
+          Show 12 more
+        </button>
+      </div>
+
+      <section class="states" aria-labelledby="states-title">
+        <div class="page">
+          <p class="eyebrow">Mock-up notes</p>
+          <h2 class="states-title" id="states-title">
+            Other states of this screen
+          </h2>
+          <p class="states-intro">
+            Each state keeps the search box and the visitor's photo as they
+            were, so nothing has to be typed or dropped again.
+          </p>
+          <div class="states-grid">
+            <article>
+              <h3 class="state-label">Weak retrieval</h3>
+              <div class="answer answer-weak">
+                <div class="answer-head">
+                  <p class="answer-title">
+                    <svg class="icon"><use href="#i-ask" /></svg>Answer
+                  </p>
+                  <span class="match match-weak">Weak match</span>
+                </div>
+                <p class="answer-question">“tteokbokki at a night market”</p>
+                <div class="answer-body">
+                  <p>
+                    The collection doesn't show this. No title, caption or
+                    comment mentions tteokbokki, and the nearest frames match
+                    only “market” <a class="cite" href="#">1</a> or “night”
+                    <a class="cite" href="#">2</a>.
+                  </p>
+                </div>
+                <ul class="mini-sheet">
+                  <li class="frame">
+                    <a class="frame-link" href="photo.html"
+                      ><span class="frame-figure"
+                        ><span class="frame-image"
+                          ><img
+                            src="photos/ae93d7024b5a35e6.jpg"
+                            alt="A row of market stalls with banners outside a temple" /></span
+                        ><span class="cite frame-cite">1</span></span
+                      ></a
+                    >
+                    <p class="match-detail">
+                      Caption has “<mark>market</mark>”
+                    </p>
+                  </li>
+                  <li class="frame">
+                    <a class="frame-link" href="photo.html"
+                      ><span class="frame-figure"
+                        ><span class="frame-image"
+                          ><img
+                            src="photos/c5d982ea122bd157.jpg"
+                            alt="Steaks on a grill over charcoal and flames" /></span
+                        ><span class="cite frame-cite">2</span></span
+                      ></a
+                    >
+                    <p class="match-detail">Title has “<mark>Night</mark>”</p>
+                  </li>
+                </ul>
+                <p class="annotation-credit">
+                  Captions:
+                  <a href="https://google.github.io/localized-narratives/"
+                    >Localized Narratives</a
+                  >, from J. Pont-Tuset, J. Uijlings, S. Changpinyo, R. Soricut
+                  and V. Ferrari, “Connecting Vision and Language with Localized
+                  Narratives”, ECCV 2020; Google,
+                  <a href="https://creativecommons.org/licenses/by/4.0/"
+                    >CC BY 4.0</a
+                  >. Labels:
+                  <a
+                    href="https://storage.googleapis.com/openimages/web/index.html"
+                    >Open Images V7</a
+                  >, Google LLC,
+                  <a href="https://creativecommons.org/licenses/by/4.0/"
+                    >CC BY 4.0</a
+                  >.
+                </p>
+              </div>
+            </article>
+
+            <article>
+              <h3 class="state-label">No result</h3>
+              <div class="panel">
+                <span class="empty-mark"
+                  ><svg class="icon"><use href="#i-search" /></svg
+                ></span>
+                <p class="panel-title">No frames for “snowboard”</p>
+                <p class="panel-text">
+                  No title, caption or comment uses the word, and no photo looks
+                  close enough to show.
+                </p>
+                <div class="panel-actions">
+                  <a class="button button-secondary" href="home.html"
+                    >Browse the collection</a
+                  >
+                  <button class="button button-quiet" type="button">
+                    Clear search
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <article>
+              <h3 class="state-label">Loading</h3>
+              <div class="panel" aria-busy="true">
+                <p class="loading-line" role="status">
+                  <span class="spinner" aria-hidden="true"></span>Searching
+                  words and pictures
+                </p>
+                <p class="answer-body">
+                  One frame is titled as a night market: a Taipei stall whose…
+                </p>
+                <div class="skeleton-line"></div>
+                <div class="skeleton-line short"></div>
+                <ul class="mini-sheet" aria-hidden="true">
+                  <li class="frame frame-skeleton">
+                    <span class="frame-image"></span
+                    ><span class="frame-rebate"></span>
+                  </li>
+                  <li class="frame frame-skeleton">
+                    <span class="frame-image"></span
+                    ><span class="frame-rebate"></span>
+                  </li>
+                </ul>
+              </div>
+            </article>
+
+            <article>
+              <h3 class="state-label">Error</h3>
+              <div class="panel">
+                <span class="empty-mark error-mark"
+                  ><svg class="icon"><use href="#i-alert" /></svg
+                ></span>
+                <p class="panel-title">Answers are paused until 00:00 UTC</p>
+                <p class="panel-text">
+                  Today's free allowance for answers is used up. Search by words
+                  and by picture still works, and the frames below are real
+                  results.
+                </p>
+                <div class="panel-actions">
+                  <a class="button button-secondary" href="#"
+                    >See today's usage</a
+                  >
+                  <button class="button button-quiet" type="button">
+                    <svg class="icon icon-sm"><use href="#i-retry" /></svg>Try
+                    again
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="page footer-inner">
+        <p class="footer-credit">
+          Every photo belongs to its author and is shared under CC BY 2.0; its
+          page names the author and links to the original. Captions:
+          <a href="https://google.github.io/localized-narratives/"
+            >Localized Narratives</a
+          >, Google,
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          Labels:
+          <a href="https://storage.googleapis.com/openimages/web/index.html"
+            >Open Images V7</a
+          >, Google LLC,
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </p>
+        <nav class="footer-nav" aria-label="Site">
+          <a href="#">Attribution</a>
+          <a href="#">Evals</a>
+          <a href="#">Status</a>
+          <a href="#">Content policy</a>
+          <a href="#">Privacy</a>
+          <a href="#">Terms</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

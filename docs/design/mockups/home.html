@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact Sheet</title>
+    <link rel="stylesheet" href="../../../src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <svg class="visually-hidden" aria-hidden="true" focusable="false">
+      <symbol id="i-image" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="m21 16-5-5-9 9" />
+      </symbol>
+      <symbol id="i-image-add" viewBox="0 0 24 24">
+        <path d="M13 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+        <circle cx="9" cy="10" r="2" />
+        <path d="m21 16-5-5-9 9M18 2v6M15 5h6" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
+      <symbol id="i-ask" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H10l-6 4z" />
+        <path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6 1.1M12 14h.01" />
+      </symbol>
+      <symbol id="i-words" viewBox="0 0 24 24">
+        <path d="M5 7V5h14v2M12 5v14M9 19h6" />
+      </symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24">
+        <path d="M5 21V4h11l-2 4 2 4H5" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="M19 12H5m6-6-6 6 6 6" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="M5 12h14m-6-6 6 6-6 6" />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 24 24">
+        <path
+          d="M7 10v10H4V10zm0 0 4-7c1.5 0 2.5 1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 6.8a2 2 0 0 1-2 1.9H7"
+        />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 24 24">
+        <path
+          d="M17 14V4h3v10zm0 0-4 7c-1.5 0-2.5-1-2.2-2.6l.6-3.4H5a2 2 0 0 1-2-2.3l1.2-6.8a2 2 0 0 1 2-1.9H17"
+        />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M7 7l10 10M17 7 7 17" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="M12 3 5 6v6c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6z" />
+        <path d="M9 12h6" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3 2 20h20z" />
+        <path d="M12 10v4m0 3h.01" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      </symbol>
+      <symbol id="i-external" viewBox="0 0 24 24">
+        <path
+          d="M14 4h6v6m0-6-9 9m7 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+        />
+      </symbol>
+      <symbol id="i-retry" viewBox="0 0 24 24">
+        <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />
+      </symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24">
+        <path
+          d="M4 17h3l10-10h3m-3-3 3 3-3 3M4 7h3l3 3m4 4 3 3h3m-3-3 3 3-3 3"
+        />
+      </symbol>
+    </svg>
+    <header class="topbar">
+      <div class="page topbar-inner">
+        <a class="wordmark" href="home.html">
+          <svg class="wordmark-mark" viewBox="0 0 30 30" aria-hidden="true">
+            <rect class="cell" x="2" y="9" width="7.5" height="5.5" rx="0.6" />
+            <rect
+              class="cell"
+              x="11.25"
+              y="9"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell cell-picked"
+              x="20.5"
+              y="9"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="2"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="11.25"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <rect
+              class="cell"
+              x="20.5"
+              y="17.5"
+              width="7.5"
+              height="5.5"
+              rx="0.6"
+            />
+            <path
+              class="ring"
+              d="M20.4 16.3c3 .6 6.8.3 8.5-.9 1.3-1.6.9-5.7-.9-6.9-2.6-1.2-6.9-1.1-8.6.2-1.4 1.4-1.3 5.5.5 7 1 .8 2.3 1.1 3.4 1.2"
+            />
+          </svg>
+          Contact Sheet
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="home.html" aria-current="page">Collection</a>
+          <a href="#">Evals</a>
+          <a href="#">Status</a>
+          <a href="#">About</a>
+        </nav>
+        <div class="topbar-actions">
+          <a class="button button-secondary signin-link" href="#">Sign in</a>
+          <button
+            class="button button-quiet button-icon menu-button"
+            type="button"
+            aria-label="Menu"
+          >
+            <svg class="icon"><use href="#i-menu" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="page hero" aria-labelledby="hero-title">
+        <div>
+          <p class="eyebrow">A searchable contact sheet</p>
+          <h1 class="hero-title" id="hero-title">
+            Search by words, by picture, or
+            <span class="ringed"
+              >both.<svg
+                class="ringed-mark"
+                viewBox="0 0 200 80"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  class="pencil"
+                  d="M30 14C76 2 162 5 188 24c16 12 2 38-48 46-50 8-110 4-128-14C-2 42 14 20 64 11"
+                /></svg
+            ></span>
+          </h1>
+          <p class="hero-lede">
+            4,000 photos of <span class="theme-name">street food</span>, each
+            described by a person and labelled by hand. Type what you want, drop
+            in a photo that looks like it, or ask a question and get an answer
+            that cites its photos.
+          </p>
+
+          <form class="composer hero-search" role="search" action="search.html">
+            <label class="composer-drop">
+              <input
+                class="visually-hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+              />
+              <svg class="icon"><use href="#i-image-add" /></svg>
+              <span class="composer-drop-label">Add a photo</span>
+              <span class="visually-hidden">to search by picture</span>
+            </label>
+            <label class="composer-field">
+              <span class="visually-hidden">Words or a question</span>
+              <input type="search" name="q" placeholder="Words or a question" />
+            </label>
+            <button class="button button-primary" type="submit">
+              <svg class="icon"><use href="#i-search" /></svg>
+              <span class="composer-submit-label">Search</span>
+            </button>
+          </form>
+          <p class="composer-hint">
+            Drop or paste a photo anywhere on the page. It is used for this
+            search only and never stored.
+          </p>
+
+          <ul class="ways" aria-label="Three ways to search">
+            <li>
+              <a class="way" href="search.html">
+                <span class="way-glyph"
+                  ><svg class="icon"><use href="#i-words" /></svg
+                ></span>
+                <span class="way-kind">Words</span>
+                <span class="way-text">noodle soup at a stall</span>
+              </a>
+            </li>
+            <li>
+              <a class="way" href="search.html">
+                <span class="way-glyph"
+                  ><svg class="icon"><use href="#i-image" /></svg
+                ></span>
+                <span class="way-kind">Picture</span>
+                <span class="way-text">More like a photo you add</span>
+              </a>
+            </li>
+            <li>
+              <a class="way" href="search.html">
+                <span class="way-glyph"
+                  ><svg class="icon"><use href="#i-ask" /></svg
+                ></span>
+                <span class="way-kind">Question</span>
+                <span class="way-text">Which stalls grill over charcoal?</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <figure class="hero-strip" aria-label="Search by picture">
+          <ul class="strip">
+            <li class="frame">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/402ab90089364b4b.jpg"
+                      alt="Skewers in a glass case at a night market stall" /></span
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">21</span
+                  ><span class="frame-tag">▸21A</span></span
+                >
+              </a>
+            </li>
+            <li class="frame">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/f9de05b5232913a8.jpg"
+                      alt="Meat skewers in a charcoal barbecue grill" /></span
+                  ><svg
+                    class="frame-ring"
+                    viewBox="0 0 100 75"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      class="pencil"
+                      d="M9 6c25-3.5 61-4 84-1 4.5 17 5 47 2 64.5-25 3.5-63 4-89.5 1-3-18.5-3.5-44.5-1-62C9 4.5 22 3.6 34 4.2"
+                    /></svg
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">22</span
+                  ><span class="frame-tag">▸22A</span></span
+                >
+              </a>
+            </li>
+            <li class="frame">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/478a2390aac92520.jpg"
+                      alt="Hands turning meat skewers over coal" /></span
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">23</span
+                  ><span class="frame-tag">▸23A</span></span
+                >
+              </a>
+            </li>
+            <li class="frame wide-only">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/850c372eea37d774.jpg"
+                      alt="A market kitchen with baskets, pots and banners" /></span
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">24</span
+                  ><span class="frame-tag">▸24A</span></span
+                >
+              </a>
+            </li>
+            <li class="frame wide-only">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/c5d982ea122bd157.jpg"
+                      alt="Steaks on a grill over charcoal and flames" /></span
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">25</span
+                  ><span class="frame-tag">▸25A</span></span
+                >
+              </a>
+            </li>
+            <li class="frame wide-only">
+              <a class="frame-link" href="photo.html">
+                <span class="frame-figure"
+                  ><span class="frame-image"
+                    ><img
+                      src="photos/e0e5c230fce75698.jpg"
+                      alt="Meat and vegetable kebabs on a blue grill" /></span
+                ></span>
+                <span class="frame-rebate"
+                  ><span class="frame-number">26</span
+                  ><span class="frame-tag">▸26A</span></span
+                >
+              </a>
+            </li>
+          </ul>
+          <figcaption class="strip-note">
+            <svg class="icon"><use href="#i-next" /></svg>
+            <span
+              ><strong>Drag any frame into the search box</strong> to find more
+              photos that look like it.</span
+            >
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="page" aria-labelledby="collection-title">
+        <div class="section-head">
+          <h2 class="section-title" id="collection-title">The collection</h2>
+          <p class="section-meta">4,000 frames · newest first</p>
+          <div class="filters" role="group" aria-label="Filter by label">
+            <button class="chip" type="button" aria-pressed="true">
+              All <span class="chip-count">4,000</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Skewer <span class="chip-count">151</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Noodle <span class="chip-count">829</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Dumpling <span class="chip-count">173</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Taco <span class="chip-count">233</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Bánh mì <span class="chip-count">161</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Hot dog <span class="chip-count">153</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Pho <span class="chip-count">102</span>
+            </button>
+            <button class="chip" type="button" aria-pressed="false">
+              Market <span class="chip-count">92</span>
+            </button>
+          </div>
+        </div>
+
+        <ul class="sheet sheet-home">
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/056072cfea1a3e86.jpg"
+                    alt="Candied fruit skewers held up against a blue sky" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">001</span
+                ><span class="frame-tag">Tanghulu</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/ae93d7024b5a35e6.jpg"
+                    alt="A row of market stalls with banners outside a temple" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">002</span
+                ><span class="frame-tag">Yatai</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/8b76cb4a73219e5d.jpg"
+                    alt="Doner meat turning on spits under a tent" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">003</span
+                ><span class="frame-tag">Market</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/e15fe9d3ecc32ef6.jpg"
+                    alt="Round dumplings cooking in a dimpled pan" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">004</span
+                ><span class="frame-tag">Street food</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/fb798720acb4c2dd.jpg"
+                    alt="Two tacos with salsa, lime and radishes on a plate" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">005</span
+                ><span class="frame-tag">Taco</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/c305f7de37986a04.jpg"
+                    alt="Steaming buns in wooden steamers on a counter" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">006</span
+                ><span class="frame-tag">Baozi</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/d05da312b9e2fe39.jpg"
+                    alt="Skewered snacks simmering in metal trays" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">007</span
+                ><span class="frame-tag">Snack</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/d41006c64dfd8319.jpg"
+                    alt="Roast ducks hanging in a shop window" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">008</span
+                ><span class="frame-tag">Meat</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/080d0a68d2d3d338.jpg"
+                    alt="Lit food stalls on a square at night" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">009</span
+                ><span class="frame-tag">Hawker</span></span
+              ></a
+            >
+          </li>
+          <li class="frame">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/f2583257b86984db.jpg"
+                    alt="A bowl of beef pho with herbs and bean sprouts" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">010</span
+                ><span class="frame-tag">Pho</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/6cff77f4d3407708.jpg"
+                    alt="Pork dumplings beside a bowl of dark dipping sauce and red chopsticks" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">011</span
+                ><span class="frame-tag">Jiaozi</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/5eb057b6a5da2ed6.jpg"
+                    alt="Churros on a plate" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">012</span
+                ><span class="frame-tag">Churro</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/08a47224dca15408.jpg"
+                    alt="Soup dumplings in a bamboo steamer" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">013</span
+                ><span class="frame-tag">Xiaolongbao</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/9fab37c451471955.jpg"
+                    alt="A savoury pancake cooking on a hot plate" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">014</span
+                ><span class="frame-tag">Monjayaki</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/00d66e118dd76a8a.jpg"
+                    alt="A pork belly sandwich cut in half on paper" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">015</span
+                ><span class="frame-tag">Bánh mì</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/b8e0653a90a2b034.jpg"
+                    alt="A hand holding a sausage in a bun with ketchup and mustard" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">016</span
+                ><span class="frame-tag">Hot dog</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/d06cf5448117bcb2.jpg"
+                    alt="Pancakes and noodles on a long griddle" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">017</span
+                ><span class="frame-tag">Okonomiyaki</span></span
+              ></a
+            >
+          </li>
+          <li class="frame wide-only">
+            <a class="frame-link" href="photo.html"
+              ><span class="frame-figure"
+                ><span class="frame-image"
+                  ><img
+                    src="photos/54963c2c56a28668.jpg"
+                    alt="Shrimp skewers on a barbecue grill" /></span
+              ></span>
+              <span class="frame-rebate"
+                ><span class="frame-number">018</span
+                ><span class="frame-tag">Skewer</span></span
+              ></a
+            >
+          </li>
+        </ul>
+
+        <p class="loading-line" role="status">
+          <span class="spinner" aria-hidden="true"></span>Loading frames 019–036
+        </p>
+        <ul class="sheet sheet-home" aria-hidden="true">
+          <li class="frame frame-skeleton">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+          <li class="frame frame-skeleton">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+          <li class="frame frame-skeleton wide-only">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+          <li class="frame frame-skeleton wide-only">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+          <li class="frame frame-skeleton wide-only">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+          <li class="frame frame-skeleton wide-only">
+            <span class="frame-image"></span><span class="frame-rebate"></span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="page footer-inner">
+        <p class="footer-credit">
+          Every photo belongs to its author and is shared under CC BY 2.0; its
+          page names the author and links to the original. Captions:
+          <a href="https://google.github.io/localized-narratives/"
+            >Localized Narratives</a
+          >, Google,
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          Labels:
+          <a href="https://storage.googleapis.com/openimages/web/index.html"
+            >Open Images V7</a
+          >, Google LLC,
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </p>
+        <nav class="footer-nav" aria-label="Site">
+          <a href="#">Attribution</a>
+          <a href="#">Evals</a>
+          <a href="#">Status</a>
+          <a href="#">Content policy</a>
+          <a href="#">Privacy</a>
+          <a href="#">Terms</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
