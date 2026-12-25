@@ -19,7 +19,7 @@ The tables in this document are checked by a test against the committed files (`
 | `evals/golden/data/paraphrase-reading-sample.csv` | The owner's reading sample: 30 paraphrases, each beside its photo's title and caption. GitHub shows it as a table.                                  |
 | `evals/golden/data/build.json`                    | The seed, the manifest's SHA-256, every rule, the label classes kept and dropped (with the reason for each drop) and the paraphrase overlap counts. |
 
-Files under `data/` are written only by the builder. Files under `authored/` are written by hand or by a model and only read by the builder.
+Files under `data/` are written only by the builder. Files under `authored/` are written by hand or by a model, except `hand-checked.jsonl`, which `npm run evals -- ingest` writes from the owner's labels; the hand-checked set, its queries and its files are described in [hand-checked.md](hand-checked.md).
 
 ## Counts
 
@@ -202,7 +202,7 @@ The hash depends on the identifier alone. Adding, removing or editing another qu
 
 ## The hand-checked set (entry 10)
 
-Entry 10 adds 50 queries whose top 10 pooled results the owner marks by hand, including image-plus-text queries. It is not built here. Its file is `evals/golden/authored/hand-checked.jsonl`, one query per line, in the same shape as above plus the pool:
+Entry 10 adds 50 queries whose top 10 pooled results the owner marks by hand, including image-plus-text queries; [hand-checked.md](hand-checked.md) describes the queries, the pooling and the labelling. Its file is `evals/golden/authored/hand-checked.jsonl`, one query per line, in the same shape as above plus the pool. It stays absent until the owner labels; when it exists, the builder checks it and writes it with `split` to `data/hand-checked-queries.jsonl`, and the harness reads that file.
 
 ```json
 {
@@ -215,13 +215,13 @@ Entry 10 adds 50 queries whose top 10 pooled results the owner marks by hand, in
 }
 ```
 
-`pool` lists every photo shown to the owner. `relevant` grades each of them: 0 not relevant, 1 partly, 2 clearly. A photo outside the pool is unjudged, not irrelevant, and metrics must say so. The authored file carries no `split`; see the next section for who assigns it.
+`pool` lists every photo shown to the owner. `relevant` grades each photo the owner judged: 0 not relevant, 1 relevant, 2 exactly what was wanted. A pooled photo the owner skipped as unsure has no grade, and like a photo outside the pool it is unjudged, not irrelevant; the results say how much of each method's first ten was judged. The authored file carries no `split`; see the next section for who assigns it. The builder refuses the file when a photo in `pool` or `relevant` is held out or not a manifest row, a graded photo is not in the pool, a grade is not 0, 1 or 2, or a query photo is not held out.
 
 ## What entry 9 must not guess
 
 - **nDCG gain.** The gain of a photo is its grade: 1 for every relevant photo of a label or paraphrase query, 1 to 3 for image queries, 0 to 2 for the hand-checked set. DCG@10 sums gain divided by log2(rank + 1); the ideal DCG uses the query's own grades, highest first. The gain is linear because the grades count shared labels or mark a rough degree; they are not calibrated judgements that an exponential gain would assume.
-- **Grade 0.** In the hand-checked file, a photo with grade 0 was judged and is not relevant: gain 0, and it counts as judged. A photo in neither `relevant` nor `pool` is unjudged.
-- **Split of the hand-checked set.** The owner does not assign it. The step of entry 10 that builds the file adds `split` with `splitOf(seed, id, 0.4)` from `seeded.ts` and the seed above, like every other set.
+- **Grade 0.** In the hand-checked file, a photo with grade 0 was judged and is not relevant: gain 0, and it counts as judged. A photo not in `relevant` is unjudged, whether it is outside the pool or was skipped.
+- **Split of the hand-checked set.** The owner does not assign it. The golden builder adds `split` with `splitOf(seed, id, 0.4)` from `seeded.ts` and the seed above, like every other set, when it writes `data/hand-checked-queries.jsonl`.
 - **Image-plus-text queries.** A hand-checked query with both `text` and `queryImageId` is image plus text; with only one of them it is a text or an image query. The harness reports these three kinds apart, by which fields are present, not by `type`.
 - **Labels are ground truth.** The `labels` field of label and image queries, the label vocabulary (`vocabulary.ts`, `build.json`) and the manifest's `labels` must never be indexed, embedded, sent to a reranker or shown to the generator. If they were, label and image queries would measure nothing.
 - **Labels are not source text for answers.** Settled from the plan: an answer's sources carry a photo's title, caption and approved comments (plan section 2: the keyword index covers caption, title and comments, and the text embedding caption plus approved comments), and labels appear in neither. Every answerable case therefore rests on a caption or title, and the builder refuses label evidence. `rag-answer-05`, which rested on the label Fox, now asks about "an animal", as its caption says. If entry 19 decides otherwise, it must change this rule and the rule above together.
@@ -249,7 +249,7 @@ The seed is `contact-sheet-golden`, in `build.ts` and recorded in `build.json`. 
 
   The new case lands in tuning or test by its hash; nothing else moves.
 
-- **A retrieval failure** (a query that returns the wrong photos): add it to the hand-checked file of entry 10 with an identifier such as `hand:issue-123`, judge its pooled results, and commit. The label, paraphrase and image sets are built by rule and take no hand-added queries, so a bug fix cannot quietly bend them.
+- **A retrieval failure** (a query that returns the wrong photos): add it to `authored/hand-queries.jsonl` with an identifier such as `hand:issue-123` and a guideline, pool it, judge its pooled results and ingest them ([hand-checked.md](hand-checked.md#how-to-label-in-an-hour)), and commit. The label, paraphrase and image sets are built by rule and take no hand-added queries, so a bug fix cannot quietly bend them.
 
 ## What a reader should not conclude
 
