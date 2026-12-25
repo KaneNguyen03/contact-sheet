@@ -44,6 +44,23 @@ const missing = (count: number): SearchMethod => ({
 const run = (count: number, sha256?: string) =>
   evaluate(missing(count), golden(sha256), "test", settings);
 
+const withHand = (): Golden => ({
+  ...golden(),
+  queries: [
+    ...golden().queries,
+    ...ids.slice(0, 10).map((id): EvalQuery => ({
+      id: `hand:${id}`,
+      type: "hand",
+      split: "test",
+      text: `h${id}`,
+      relevant: { [`p${id}`]: 2, [`p${ids[49 - Number(id)]}`]: 0 },
+    })),
+  ],
+});
+
+const runWithHand = (count: number) =>
+  evaluate(missing(count), withHand(), "test", settings);
+
 describe("comparing two results files", () => {
   test("an identical file passes with a difference of exactly 0", async () => {
     const base = await run(0);
@@ -102,6 +119,49 @@ describe("comparing two results files", () => {
         metric: "ndcg@10",
         group: "image",
         maxDrop: 2,
+      }),
+    ).toThrow(IncompatibleResults);
+  });
+});
+
+describe("comparing files that hold hand-checked groups", () => {
+  test("a file with hand groups compared with itself passes the default macro rule with a difference of exactly 0, and the macro is the label group alone", async () => {
+    const base = await runWithHand(0);
+    expect(Object.keys(base.perQuery).sort()).toEqual(["hand-text", "label"]);
+    expect(base.macro.groups).toEqual(["label"]);
+    const comparison = compareResults(base, base);
+    expect(comparison.failed).toBe(false);
+    expect(comparison.checked).toMatchObject({
+      group: "macro",
+      committed: 1,
+      candidate: 1,
+      difference: { mean: 0, low: 0, high: 0 },
+    });
+    expect(comparison.rows.map((row) => row.group)).toContain("hand-text");
+  });
+
+  test("a drop on a macro group fails as before, and a hand group can still be compared by name", async () => {
+    const comparison = compareResults(
+      await runWithHand(0),
+      await runWithHand(2),
+    );
+    expect(comparison.checked.difference.mean).toBeCloseTo(-0.04, 10);
+    expect(comparison.failed).toBe(true);
+    const hand = compareResults(await runWithHand(0), await runWithHand(2), {
+      metric: "ndcg@10",
+      group: "hand-text",
+      maxDrop: 2,
+    });
+    expect(hand.checked.difference.mean).toBeCloseTo(-0.2, 10);
+    expect(hand.failed).toBe(true);
+  });
+
+  test("two files whose macro groups differ still cannot be compared on the macro", async () => {
+    const base = await runWithHand(0);
+    expect(() =>
+      compareResults(base, {
+        ...base,
+        macro: { ...base.macro, groups: ["label", "image"] },
       }),
     ).toThrow(IncompatibleResults);
   });
@@ -196,6 +256,19 @@ describe("the compare command", () => {
     expect(command(base, dropped, "--max-drop", "5").status).toBe(0);
     expect(command(base, other).status).toBe(2);
     expect(command(base).status).toBe(2);
+
+    const hand = await write("hand.json", await runWithHand(0));
+    const handDropped = await write("hand-dropped.json", await runWithHand(2));
+    const handEqual = command(hand, hand);
+    expect(handEqual.status, handEqual.stderr).toBe(0);
+    expect(handEqual.stdout).toContain("macro: 0.00 points");
+    expect(command(hand, handDropped).status).toBe(1);
+    expect(command(hand, hand, "--group", "hand-text").status).toBe(0);
+    const otherMacro = await write("other-macro.json", {
+      ...(await runWithHand(0)),
+      macro: { groups: ["label", "image"], metrics: null },
+    });
+    expect(command(hand, otherMacro).status).toBe(2);
 
     const broken = join(directory, "broken.json");
     await writeFile(broken, "{ not json");
