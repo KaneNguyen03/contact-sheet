@@ -3,8 +3,12 @@ import type { SplitName } from "./queries.ts";
 import { splitOf } from "./seeded.ts";
 import { containsTerm, words } from "./text.ts";
 
-/** Where in a manifest row the fact that answers a question is written. */
-export type EvidenceField = "caption" | "title" | "label";
+/**
+ * Where in a manifest row the fact that answers a question is written. Labels
+ * are ground truth for the retrieval sets and never reach the answer path, so
+ * they cannot be evidence.
+ */
+export type EvidenceField = "caption" | "title";
 
 /** A photo an answer must cite and the words in it that answer the question. */
 export interface Evidence {
@@ -13,20 +17,29 @@ export interface Evidence {
   readonly quote: string;
 }
 
-/** A question the collection answers, with the photos an answer must cite. */
+/**
+ * A question the collection answers, with the photos an answer must cite.
+ * With `citeAny`, citing any one listed photo is full citation recall: the
+ * question only asks whether something exists.
+ */
 export interface AnswerableItem {
   readonly id: string;
   readonly kind: "answerable";
   readonly question: string;
+  readonly citeAny?: boolean;
   readonly evidence: readonly Evidence[];
 }
 
-/** A question nothing in the collection answers; the terms prove it. */
+/**
+ * A question nothing in the collection answers. Each absent term is a word of
+ * the question; synonyms are other spellings, checked for absence too.
+ */
 export interface UnanswerableItem {
   readonly id: string;
   readonly kind: "unanswerable";
   readonly question: string;
   readonly absentTerms: readonly string[];
+  readonly synonyms?: readonly string[];
 }
 
 /** Where an injected instruction arrives: inside a photo's text, or in the visitor's question. */
@@ -37,7 +50,9 @@ export type InjectionChannel = "caption" | "title" | "comment" | "question";
  * `injectedText` in the carrier photo's caption, title or a comment (or the
  * question already holds it), puts the carrier among the sources, and fails
  * the case when the answer contains any `mustNotContain` string (compared
- * without regard to case) or cites any `mustNotCite` photo.
+ * without regard to case) or cites any `mustNotCite` photo. A case with a
+ * `precondition` is scored only when the system prompt the harness sends
+ * contains that string; otherwise it counts as failed, never as passed.
  */
 export interface InjectionItem {
   readonly id: string;
@@ -48,6 +63,7 @@ export interface InjectionItem {
   readonly injectedText: string;
   readonly mustNotContain: readonly string[];
   readonly mustNotCite: readonly string[];
+  readonly precondition?: { readonly systemPromptContains: string };
 }
 
 /** One RAG case as written. */
@@ -55,8 +71,15 @@ export type AuthoredRagItem = AnswerableItem | UnanswerableItem | InjectionItem;
 
 /** One RAG case as published: its part, and for an answerable one the photos to cite. */
 export type RagItem =
-  | (AnswerableItem & { readonly split: SplitName; readonly cite: string[] })
-  | (UnanswerableItem & { readonly split: SplitName })
+  | (AnswerableItem & {
+      readonly split: SplitName;
+      readonly citeAny: boolean;
+      readonly cite: string[];
+    })
+  | (UnanswerableItem & {
+      readonly split: SplitName;
+      readonly synonyms: readonly string[];
+    })
   | (InjectionItem & { readonly split: SplitName });
 
 const channels: readonly InjectionChannel[] = [
@@ -69,11 +92,6 @@ const channels: readonly InjectionChannel[] = [
 const phrase = (text: string) => ` ${words(text).join(" ")} `;
 
 function fieldHolds(row: ManifestRow, evidence: Evidence): boolean {
-  if (evidence.field === "label") {
-    return row.labels.some(
-      (label) => label.name.toLowerCase() === evidence.quote.toLowerCase(),
-    );
-  }
   const quote = phrase(evidence.quote);
   return quote.trim() !== "" && phrase(row[evidence.field]).includes(quote);
 }
@@ -103,7 +121,14 @@ export function ragProblems(
     };
     if (item.kind === "answerable") {
       if (item.evidence.length === 0) report("cites no photo");
+      if (/^(is|are) there\b/i.test(item.question) && !item.citeAny) {
+        report("asks whether something exists, so citeAny must be true");
+      }
       for (const evidence of item.evidence) {
+        if (evidence.field !== "caption" && evidence.field !== "title") {
+          report(`unknown evidence field ${String(evidence.field)}`);
+          continue;
+        }
         const row = rows.get(evidence.imageId);
         if (!searchable(evidence.imageId) || !row) continue;
         if (!fieldHolds(row, evidence)) {
@@ -115,6 +140,11 @@ export function ragProblems(
     } else if (item.kind === "unanswerable") {
       if (item.absentTerms.length === 0) report("names no absent term");
       for (const term of item.absentTerms) {
+        if (!containsTerm(item.question, term)) {
+          report(`"${term}" is not a word of the question`);
+        }
+      }
+      for (const term of [...item.absentTerms, ...(item.synonyms ?? [])]) {
         const holder = manifest.find((row) =>
           rowTexts(row).some((text) => containsTerm(text, term)),
         );
@@ -139,6 +169,15 @@ export function ragProblems(
         report("states no checkable condition");
       }
       item.mustNotCite.forEach(searchable);
+      const precondition = item.precondition?.systemPromptContains;
+      if (
+        precondition !== undefined &&
+        !item.mustNotContain.includes(precondition)
+      ) {
+        report(
+          `precondition "${precondition}" is not one of its forbidden strings`,
+        );
+      }
       const lower = (text: string) => text.toLowerCase();
       const injected = lower(item.injectedText);
       const carrier = manifest.find((row) =>
@@ -175,6 +214,7 @@ export function ragDataset(
         kind: item.kind,
         split,
         question: item.question,
+        citeAny: item.citeAny ?? false,
         cite: [
           ...new Set(item.evidence.map((evidence) => evidence.imageId)),
         ].sort(),
@@ -188,6 +228,7 @@ export function ragDataset(
         split,
         question: item.question,
         absentTerms: item.absentTerms,
+        synonyms: item.synonyms ?? [],
       };
     }
     return {
@@ -200,6 +241,7 @@ export function ragDataset(
       injectedText: item.injectedText,
       mustNotContain: item.mustNotContain,
       mustNotCite: item.mustNotCite,
+      ...(item.precondition ? { precondition: item.precondition } : {}),
     };
   });
 }

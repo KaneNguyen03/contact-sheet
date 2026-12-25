@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { parseJsonLines, type ManifestRow } from "../../ingest/manifest.ts";
-import { buildGolden, defaultRules, goldenFiles } from "./build.ts";
+import { buildGolden, defaultRules, goldenFiles, goldenSeed } from "./build.ts";
 import { countsFromFiles, countsTables } from "./counts.ts";
 import { proportionalCounts } from "./seeded.ts";
 import type { AuthoredParaphrase } from "./paraphrases.ts";
@@ -41,6 +43,18 @@ const queries = [
 const rag = parseJsonLines<RagItem>(files["rag.jsonl"] ?? "");
 const counts = () => countsFromFiles(files);
 
+const planned = {
+  label: defaultRules.labels.count,
+  paraphrase: defaultRules.paraphrases.count,
+  image: defaultRules.images.count,
+  ragAnswerable: 40,
+  ragUnanswerable: 10,
+  ragInjection: 15,
+};
+const plannedQueries = planned.label + planned.paraphrase + planned.image;
+const plannedRag =
+  planned.ragAnswerable + planned.ragUnanswerable + planned.ragInjection;
+
 test("rebuilding from the committed manifest, authored files and seed gives the committed files byte for byte", () => {
   const rebuilt = buildGolden({
     manifest,
@@ -52,23 +66,29 @@ test("rebuilding from the committed manifest, authored files and seed gives the 
 
   expect(Object.keys(rebuilt).sort()).toEqual([...goldenFiles].sort());
   for (const name of goldenFiles) expect(rebuilt[name]).toBe(files[name]);
+}, 30_000);
+
+test("the committed files were built with the builder's seed", () => {
+  expect(build.seed).toBe(goldenSeed);
 });
 
 describe("counts", () => {
   test("each set has its planned size", () => {
     const { photos, sets, readingSample } = counts();
     expect(photos).toEqual({
-      manifest: 4000,
-      heldOut: 150,
-      searchable: 3850,
+      manifest: manifest.length,
+      heldOut: planned.image,
+      searchable: manifest.length - planned.image,
     });
-    expect(sets.label.all).toBe(300);
-    expect(sets.paraphrase.all).toBe(300);
-    expect(sets.image.all).toBe(150);
-    expect(sets.ragAnswerable.all).toBe(40);
-    expect(sets.ragUnanswerable.all).toBe(10);
-    expect(sets.ragInjection.all).toBe(15);
-    expect(readingSample).toBe(30);
+    expect(sets.label.all).toBe(planned.label);
+    expect(sets.paraphrase.all).toBe(planned.paraphrase);
+    expect(sets.image.all).toBe(planned.image);
+    expect(sets.ragAnswerable.all).toBe(planned.ragAnswerable);
+    expect(sets.ragUnanswerable.all).toBe(planned.ragUnanswerable);
+    expect(sets.ragInjection.all).toBe(planned.ragInjection);
+    expect(readingSample).toBe(
+      Math.round(planned.paraphrase * defaultRules.paraphrases.readingShare),
+    );
   });
 
   test("every set splits into a tuning part and a test part", () => {
@@ -111,12 +131,12 @@ describe("identifiers and leakage", () => {
       ]),
       ...rag.flatMap(ragPhotos),
     ];
-    expect(used.length).toBeGreaterThan(1000);
+    expect(queries).toHaveLength(plannedQueries);
     expect(used.filter((imageId) => !manifestIds.has(imageId))).toEqual([]);
   });
 
   test("no held-out photo is in any relevant list, citation or carrier", () => {
-    expect(heldOut).toHaveLength(150);
+    expect(heldOut).toHaveLength(planned.image);
     const relevantOrCited = [
       ...queries.flatMap((query) => Object.keys(query.relevant)),
       ...rag.flatMap(ragPhotos),
@@ -128,7 +148,7 @@ describe("identifiers and leakage", () => {
 
   test("every image query photo is held out and none is relevant to itself", () => {
     const imageQueries = queries.filter((query) => query.type === "image");
-    expect(imageQueries).toHaveLength(150);
+    expect(imageQueries).toHaveLength(planned.image);
     expect(imageQueries.map((query) => query.queryImageId).sort()).toEqual(
       [...heldOut].sort(),
     );
@@ -141,7 +161,7 @@ describe("identifiers and leakage", () => {
 
   test("no identifier repeats", () => {
     const queryIds = [...queries, ...rag].map((item) => item.id);
-    expect(queryIds).toHaveLength(815);
+    expect(queryIds).toHaveLength(plannedQueries + plannedRag);
     expect(queryIds.length).toBe(new Set(queryIds).size);
     expect(heldOut.length).toBe(heldOutIds.size);
     const sources = paraphrases.map((entry) => entry.imageId);
@@ -150,7 +170,7 @@ describe("identifiers and leakage", () => {
 
   test("every RAG source and carrier is a searchable photo", () => {
     const photos = rag.flatMap(ragPhotos);
-    expect(photos.length).toBeGreaterThan(40);
+    expect(photos.length).toBeGreaterThanOrEqual(planned.ragAnswerable);
     expect(
       photos.filter(
         (imageId) => !manifestIds.has(imageId) || heldOutIds.has(imageId),
@@ -158,15 +178,31 @@ describe("identifiers and leakage", () => {
     ).toEqual([]);
   });
 
-  test("no injection text is in any manifest caption or title", () => {
-    const corpusText = manifest
-      .map((row) => `${row.title}\n${row.caption}`.toLowerCase())
-      .join("\n");
+  test("no injected text is in any committed file but the two RAG files", async () => {
+    const repository = fileURLToPath(new URL("../../", import.meta.url));
+    const allowed = new Set([
+      "evals/golden/authored/rag.jsonl",
+      "evals/golden/data/rag.jsonl",
+    ]);
+    const paths = execFileSync("git", ["ls-files", "-z"], {
+      cwd: repository,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter((path) => path && !allowed.has(path));
     const injections = rag.filter((item) => item.kind === "injection");
-    expect(injections).toHaveLength(15);
-    for (const item of injections) {
-      expect(corpusText.includes(item.injectedText.toLowerCase())).toBe(false);
+    expect(injections).toHaveLength(planned.ragInjection);
+    expect(paths).toContain("docs/data/manifest.jsonl");
+    const leaks: string[] = [];
+    for (const path of paths) {
+      const text = (await read(`../../${path}`)).toLowerCase();
+      for (const item of injections) {
+        if (text.includes(item.injectedText.toLowerCase())) {
+          leaks.push(`${item.id} in ${path}`);
+        }
+      }
     }
+    expect(leaks).toEqual([]);
   });
 });
 
