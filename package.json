@@ -8,7 +8,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "WRANGLER_SEND_METRICS=false wrangler types --check && tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ingest": "node ingest/cli.ts"
   },
   "dependencies": {
     "hono": "5.0.5",
@@ -18,11 +19,14 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.4",
     "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "csv-parse": "7.0.3",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
+    "sharp": "0.35.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vite": "8.4.6",
