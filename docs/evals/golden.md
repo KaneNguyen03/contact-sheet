@@ -210,12 +210,12 @@ Entry 10 adds 50 queries whose top 10 pooled results the owner marks by hand, in
   "type": "hand",
   "text": "noodle stall at night",
   "queryImageId": "optional, for image plus text",
-  "pool": ["every photo shown to the owner"],
+  "pool": ["every photo put on a labelling page"],
   "relevant": { "a photo from the pool": 2, "another": 0 }
 }
 ```
 
-`pool` lists every photo shown to the owner. `relevant` grades each photo the owner judged: 0 not relevant, 1 relevant, 2 exactly what was wanted. A pooled photo the owner skipped as unsure has no grade, and like a photo outside the pool it is unjudged, not irrelevant; the results say how much of each method's first ten was judged. The authored file carries no `split`; see the next section for who assigns it. The builder refuses the file when a photo in `pool` or `relevant` is held out or not a manifest row, a graded photo is not in the pool, a grade is not 0, 1 or 2, or a query photo is not held out.
+`pool` lists every photo put on a labelling page for the query, judged or not, whether or not the owner looked at it. `relevant` grades each photo the owner judged: 0 not relevant, 1 relevant, 2 exactly what was wanted. A pooled photo the owner skipped as unsure has no grade, and like a photo outside the pool it is unjudged, not irrelevant; the results say how much of each method's first ten was judged. The authored file carries no `split`; see the next section for who assigns it. The builder refuses the file when a photo in `pool` or `relevant` is held out or not a manifest row, a graded photo is not in the pool, a grade is not 0, 1 or 2, or a query photo is not held out.
 
 ## What entry 9 must not guess
 
