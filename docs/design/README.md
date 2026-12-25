@@ -2,17 +2,18 @@
 
 Plan entry 2: the design brief, the design tokens and three screen mock-ups built with real photos from the collection. Entry 6 builds the application shell from them.
 
-| File                                                   | What it holds                                                                                                                                                        |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [brief.md](brief.md)                                   | Who visits, the one visual idea and where it stops, the directions considered, type, colour, spacing and motion, attribution, states, rejections, measured contrast. |
-| [`src/styles/tokens.css`](../../src/styles/tokens.css) | The tokens the application imports as it is: colour for the light and dark schemes, type scale, spacing, radius, shadow, motion, breakpoints and the font faces.     |
-| [`src/styles/fonts/`](../../src/styles/fonts)          | Be Vietnam Pro and IBM Plex Mono as WOFF2, each with its SIL Open Font Licence text.                                                                                 |
-| [mockups/](mockups)                                    | `home.html`, `search.html`, `photo.html` and `mockups.css`, plain HTML and CSS that take every colour, size, space and radius from the tokens.                       |
-| [mockups/CREDITS.md](mockups/CREDITS.md)               | Author, title, licence and source of each of the 29 photos the mock-ups use.                                                                                         |
+| File                                                   | What it holds                                                                                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [brief.md](brief.md)                                   | Who visits, the one visual idea and where it stops, the directions considered, type, colour, spacing and motion, attribution, states, rejections, lowest contrast. |
+| [contrast.md](contrast.md)                             | Every colour pair the tokens define, measured in both schemes, and the method.                                                                                     |
+| [`src/styles/tokens.css`](../../src/styles/tokens.css) | The tokens the application imports as it is: colour for the light and dark schemes, type scale, spacing, radius, shadow, motion, breakpoints and the font faces.   |
+| [`src/styles/fonts/`](../../src/styles/fonts)          | Be Vietnam Pro and IBM Plex Mono as WOFF2, each with its SIL Open Font Licence text.                                                                               |
+| [mockups/](mockups)                                    | `home.html`, `search.html`, `photo.html` and `mockups.css`, plain HTML and CSS that take every colour, size, space and radius from the tokens.                     |
+| [mockups/CREDITS.md](mockups/CREDITS.md)               | Author, title, licence and source of each of the 29 photos the mock-ups use.                                                                                       |
 
 ## Screenshots
 
-Phone screenshots are 390 CSS pixels wide at twice the pixel density; desktop ones are 1,440 pixels wide. Each shows the whole page.
+Phone screenshots are 390 CSS pixels wide at twice the pixel density; desktop ones are 1,440 pixels wide. Each shows the whole page and is stored as a palette PNG.
 
 ### 1. Home, phone, light
 
@@ -62,4 +63,4 @@ The public name of the theme is not final. Each mock-up writes it once, in the e
 
 ## Opening the mock-ups
 
-The mock-ups load `../../../src/styles/tokens.css`, which loads the fonts from `src/styles/fonts/`. Browsers do not load fonts across folders for pages opened straight from the file system, so serve the repository root with any static file server, for example `python3 -m http.server`, and open `docs/design/mockups/home.html` through it.
+The mock-ups load `../../../src/styles/tokens.css`, which loads the fonts from `src/styles/fonts/`. Opened straight from the file system, Firefox refuses fonts from another folder and shows fallback faces; Chromium loaded them. To see them in any browser, serve the repository root with `python3 -m http.server --bind 127.0.0.1`, which listens only on this computer, and open `docs/design/mockups/home.html` through it.

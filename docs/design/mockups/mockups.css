@@ -240,8 +240,20 @@ input {
   cursor: pointer;
 }
 
-.composer-drop-label {
-  display: none;
+.composer-drop:focus-within {
+  outline: var(--line-focus) solid var(--color-ink);
+  outline-offset: var(--line-mark);
+}
+
+.composer-drop-label,
+.composer-submit-label,
+.composer-attached-text {
+  position: absolute;
+  inline-size: var(--line-hair);
+  block-size: var(--line-hair);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .composer-attached {
@@ -261,10 +273,6 @@ input {
   block-size: calc(var(--size-control) - var(--space-2));
   object-fit: cover;
   border-radius: var(--radius-sm);
-}
-
-.composer-attached-text {
-  display: none;
 }
 
 .composer-remove {
@@ -301,10 +309,6 @@ input {
 
 .composer:focus-within {
   border-color: var(--color-ink);
-}
-
-.composer-submit-label {
-  display: none;
 }
 
 .composer-hint {
@@ -734,6 +738,7 @@ mark {
   border-radius: var(--radius-frame);
   background: var(--color-accent-tint);
   color: var(--color-ink);
+  font-weight: var(--weight-semibold);
 }
 
 .results-head {
@@ -1348,7 +1353,11 @@ mark {
   .composer-drop-label,
   .composer-submit-label,
   .composer-attached-text {
-    display: inline;
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
   }
 
   .states-grid {
@@ -1449,7 +1458,7 @@ mark {
   }
 
   .photo-layout {
-    grid-template-columns: minmax(0, var(--size-photo)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--size-photo)) minmax(24rem, 1fr);
     gap: var(--space-7);
   }
 
@@ -1460,7 +1469,7 @@ mark {
   }
 
   .photo-lower {
-    grid-template-columns: minmax(0, var(--size-photo)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--size-photo)) minmax(24rem, 1fr);
     gap: var(--space-7);
   }
 
