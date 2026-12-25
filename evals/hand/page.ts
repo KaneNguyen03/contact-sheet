@@ -1,8 +1,13 @@
 import {
-  labelsFile,
+  firstOpen,
+  inSight,
+  keyAction,
+  labelsDownload,
   progressOf,
+  restoredState,
+  stateText,
+  storageKeyOf,
   type Mark,
-  type Marks,
   type PageData,
   type PageQuery,
 } from "./labels.ts";
@@ -29,41 +34,48 @@ export function start(doc: Document, storage: Storage | null): void {
   const element = <T extends HTMLElement>(id: string) =>
     doc.getElementById(id) as T;
   const data = JSON.parse(element("page-data").textContent ?? "{}") as PageData;
-  const storageKey = `contact-sheet-labels:${data.key}`;
-  const saved = (() => {
-    try {
-      return JSON.parse(storage?.getItem(storageKey) ?? "{}") as {
-        marks?: Marks;
-        query?: number;
-      };
-    } catch {
-      return {};
-    }
-  })();
-  const marks: Marks = saved.marks ?? {};
-  let queryIndex = Math.min(
-    Math.max(saved.query ?? 0, 0),
-    data.queries.length - 1,
+  const storageKey = storageKeyOf(data);
+  const warn = () => {
+    element("storage-warning").hidden = false;
+  };
+  const saved = restoredState(
+    (() => {
+      try {
+        if (!storage) throw new Error("no storage");
+        return storage.getItem(storageKey);
+      } catch {
+        warn();
+        return null;
+      }
+    })(),
+    data,
   );
+  const marks = saved.marks;
+  let queryIndex = saved.query;
+  let sinceDownload = saved.sinceDownload;
   let photoIndex = 0;
   const cards: HTMLElement[] = [];
 
   const save = () => {
     try {
       if (!storage) throw new Error("no storage");
-      storage.setItem(storageKey, JSON.stringify({ marks, query: queryIndex }));
+      storage.setItem(
+        storageKey,
+        stateText({ marks, query: queryIndex, sinceDownload }),
+      );
     } catch {
-      element("storage-warning").hidden = false;
+      warn();
     }
   };
   const query = () => data.queries[queryIndex] as PageQuery;
   const markOf = (index: number) =>
     marks[query().id]?.[query().photos[index]?.imageId ?? ""];
+  const headerBottom = () => element("query").getBoundingClientRect().bottom;
 
   const updateCounts = () => {
     const all = progressOf(data.queries, marks);
     element("left").textContent =
-      `${all.left} of ${all.total} left · ${all.skipped} unsure`;
+      `${all.left} of ${all.total} left · ${all.skipped} unsure · ${sinceDownload} not downloaded`;
     const bar = element<HTMLProgressElement>("progress");
     bar.max = Math.max(all.total, 1);
     bar.value = all.graded + all.skipped;
@@ -81,10 +93,17 @@ export function start(doc: Document, storage: Storage | null): void {
         ? `Query ${queryIndex + 1} of ${data.queries.length} is done.`
         : `Query ${queryIndex + 1} of ${data.queries.length}: ${own.left} of ${own.total} photos left.`;
     element("next-end").classList.toggle("ready", own.left === 0);
+  };
+
+  const reveal = (target: HTMLElement) => {
     doc.documentElement.style.setProperty(
       "--sticky-height",
       `${element("query").offsetHeight + 8}px`,
     );
+    target.scrollIntoView({ block: "nearest" });
+    if (target.getBoundingClientRect().top < headerBottom()) {
+      target.scrollIntoView({ block: "start" });
+    }
   };
 
   const showCurrent = (focus: boolean) => {
@@ -94,7 +113,7 @@ export function start(doc: Document, storage: Storage | null): void {
     const card = cards[photoIndex];
     if (card && focus) {
       card.focus({ preventScroll: true });
-      card.scrollIntoView({ block: "nearest" });
+      reveal(card);
     }
   };
 
@@ -116,6 +135,8 @@ export function start(doc: Document, storage: Storage | null): void {
     const photo = current.photos[index];
     if (!photo) return;
     marks[current.id] = { ...marks[current.id], [photo.imageId]: value };
+    sinceDownload += 1;
+    element("saved").hidden = true;
     save();
     paintCard(index);
     updateCounts();
@@ -193,10 +214,7 @@ export function start(doc: Document, storage: Storage | null): void {
       cards.push(card);
       paintCard(index);
     });
-    const firstOpen = cards.findIndex(
-      (_, index) => markOf(index) === undefined,
-    );
-    photoIndex = Math.max(firstOpen, 0);
+    photoIndex = firstOpen(current, marks);
     showCurrent(false);
     updateCounts();
   };
@@ -206,8 +224,7 @@ export function start(doc: Document, storage: Storage | null): void {
     queryIndex = index;
     save();
     renderQuery();
-    element("query").scrollIntoView({ block: "start" });
-    cards[photoIndex]?.focus({ preventScroll: true });
+    showCurrent(true);
   };
 
   const move = (step: number) => {
@@ -225,45 +242,59 @@ export function start(doc: Document, storage: Storage | null): void {
     element("query-photo").classList.toggle("large"),
   );
   element("download").addEventListener("click", () => {
-    const blob = new Blob(
-      [`${JSON.stringify(labelsFile(data, marks), null, 2)}\n`],
-      { type: "application/json" },
-    );
+    const file = labelsDownload(data, marks);
     const link = doc.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `contact-sheet-labels-${data.key}.json`;
+    link.href = URL.createObjectURL(
+      new Blob([file.text], { type: "application/json" }),
+    );
+    link.download = file.name;
     doc.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    sinceDownload = 0;
+    save();
+    updateCounts();
+    const all = progressOf(data.queries, marks);
+    element("saved-name").textContent =
+      `Sent to your downloads: ${file.name} (${all.graded} grades, ${all.skipped} unsure) at ${new Date().toLocaleTimeString()}.`;
+    element("saved").hidden = false;
+    element<HTMLTextAreaElement>("fallback-text").value = file.text;
+  });
+  element("show-text").addEventListener("click", () => {
+    element("fallback").hidden = false;
+    const text = element<HTMLTextAreaElement>("fallback-text");
+    reveal(text);
+    text.select();
   });
 
-  const keys: Record<string, () => void> = {
-    "0": () => mark(photoIndex, 0),
-    "1": () => mark(photoIndex, 1),
-    "2": () => mark(photoIndex, 2),
-    s: () => mark(photoIndex, "skip"),
-    ArrowDown: () => move(1),
-    ArrowRight: () => move(1),
-    ArrowUp: () => move(-1),
-    ArrowLeft: () => move(-1),
-    n: () => goTo(queryIndex + 1),
-    p: () => goTo(queryIndex - 1),
-  };
   doc.addEventListener("keydown", (event) => {
-    const action =
-      keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    const action = keyAction(event.key);
     if (
       !action ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.target instanceof HTMLSelectElement
+      event.target instanceof HTMLSelectElement ||
+      event.target instanceof HTMLTextAreaElement
     ) {
       return;
     }
     event.preventDefault();
-    action();
+    if ("query" in action) return goTo(queryIndex + action.query);
+    if ("move" in action) return move(action.move);
+    const card = cards[photoIndex];
+    if (!card) return;
+    if (
+      !inSight(
+        card.getBoundingClientRect().top,
+        headerBottom(),
+        doc.documentElement.clientHeight,
+      )
+    ) {
+      return showCurrent(true);
+    }
+    mark(photoIndex, action.mark);
   });
 
   element<HTMLDetailsElement>("help").open = Object.keys(marks).length === 0;

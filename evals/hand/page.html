@@ -257,6 +257,23 @@
         margin: var(--gap) 0;
         text-align: center;
       }
+      .saved {
+        margin: 6px 0 0;
+        font-size: 14px;
+      }
+      .saved button {
+        min-height: 32px;
+        padding: 2px 8px;
+        font-size: 14px;
+      }
+      .fallback textarea {
+        scroll-margin-top: var(--sticky-height, 240px);
+        width: 100%;
+        font:
+          13px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+      }
       #next-end.ready {
         background: var(--exact);
         border-color: var(--exact);
@@ -275,12 +292,12 @@
             định ảnh nào đúng.
           </li>
           <li>
-            Chấm từng ảnh: 0 = không liên quan, 1 = liên quan, 2 = đúng thứ tôi
+            Chấm từng ảnh: 0 = không liên quan, 1 = liên quan, 2 = đúng thứ anh
             muốn.
           </li>
           <li>
-            Có đúng thứ được hỏi nhưng nhỏ, bị che hoặc không phải chính thì
-            chấm 1; ảnh bạn muốn thấy đầu tiên thì chấm 2.
+            Có đúng thứ được hỏi nhưng nhỏ, bị che hoặc không phải chủ thể chính
+            thì chấm 1; ảnh anh muốn thấy đầu tiên thì chấm 2.
           </li>
           <li>
             Không chắc thì bấm “Unsure, skip” (phím S): ảnh để trống, không bị
@@ -298,7 +315,9 @@
             Điện thoại: chạm nút dưới mỗi ảnh; chạm ảnh truy vấn để phóng to.
           </li>
           <li>
-            Tiến độ tự lưu trong trình duyệt này; đóng trang rồi mở lại vẫn còn.
+            Tiến độ tự lưu trong trình duyệt này, kể cả khi đóng trang, nhưng
+            mất hết khi đóng cửa sổ ẩn danh; dòng trên cùng đếm số lựa chọn chưa
+            tải về.
           </li>
           <li>
             Xong hoặc tạm nghỉ: bấm “Download labels” và gửi tệp JSON đó; chỉ
@@ -315,6 +334,10 @@
           <strong id="left" aria-live="polite"></strong>
           <button id="download" type="button">Download labels</button>
         </div>
+        <p id="saved" class="saved" role="status" hidden>
+          <span id="saved-name"></span>
+          <button id="show-text" type="button">No file? Copy it as text</button>
+        </p>
         <progress id="progress" max="1" value="0"></progress>
         <div class="query">
           <img id="query-photo" alt="Query photo" hidden />
@@ -325,6 +348,18 @@
             <p id="query-left" class="query-left"></p>
           </div>
         </div>
+      </section>
+      <section id="fallback" class="fallback" hidden>
+        <p>
+          Copy all of this text into a file named as above, and send that file
+          as the labels.
+        </p>
+        <textarea
+          id="fallback-text"
+          rows="8"
+          readonly
+          aria-label="Labels as text"
+        ></textarea>
       </section>
       <nav aria-label="Queries">
         <button id="previous" type="button">Previous</button>

@@ -91,3 +91,109 @@ export function progressOf(
   }
   return { total, graded, skipped, left: total - graded - skipped };
 }
+
+/** What a key does on the page: mark the current photo, move between photos, or change query. */
+export type KeyAction =
+  | { readonly mark: Mark }
+  | { readonly move: 1 | -1 }
+  | { readonly query: 1 | -1 };
+
+const keyActions: Readonly<Record<string, KeyAction>> = {
+  "0": { mark: 0 },
+  "1": { mark: 1 },
+  "2": { mark: 2 },
+  s: { mark: "skip" },
+  ArrowDown: { move: 1 },
+  ArrowRight: { move: 1 },
+  ArrowUp: { move: -1 },
+  ArrowLeft: { move: -1 },
+  n: { query: 1 },
+  p: { query: -1 },
+};
+
+/** The action of a key, by its `KeyboardEvent.key`; a letter counts in either case. */
+export function keyAction(key: string): KeyAction | undefined {
+  const name = key.length === 1 ? key.toLowerCase() : key;
+  return Object.hasOwn(keyActions, name) ? keyActions[name] : undefined;
+}
+
+/** The progress a browser keeps between visits: every choice, the open query, and the choices made since the last download. */
+export interface SavedState {
+  readonly marks: Marks;
+  readonly query: number;
+  readonly sinceDownload: number;
+}
+
+/** The local-storage key of a page; each pool has its own, so saved progress never crosses pools. */
+export const storageKeyOf = (data: PageData) =>
+  `contact-sheet-labels:${data.key}`;
+
+const isMark = (value: unknown): value is Mark =>
+  value === 0 || value === 1 || value === 2 || value === "skip";
+
+const isCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0;
+
+/** Reads the saved progress of a page; anything unreadable is dropped, never guessed. */
+export function restoredState(text: string | null, data: PageData): SavedState {
+  const saved = (() => {
+    try {
+      return (JSON.parse(text ?? "{}") ?? {}) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  })();
+  const marks: Marks = {};
+  for (const [queryId, byPhoto] of Object.entries(
+    typeof saved.marks === "object" && saved.marks !== null ? saved.marks : {},
+  )) {
+    const kept = Object.entries(
+      typeof byPhoto === "object" && byPhoto !== null ? byPhoto : {},
+    ).filter((entry): entry is [string, Mark] => isMark(entry[1]));
+    if (kept.length > 0) marks[queryId] = Object.fromEntries(kept);
+  }
+  return {
+    marks,
+    query: isCount(saved.query)
+      ? Math.min(saved.query, Math.max(data.queries.length - 1, 0))
+      : 0,
+    sinceDownload: isCount(saved.sinceDownload) ? saved.sinceDownload : 0,
+  };
+}
+
+/** The text the page saves for `state`; `restoredState` reads it back. */
+export const stateText = (state: SavedState) => JSON.stringify(state);
+
+/** What the download button saves: the file name and the labels file as text. */
+export function labelsDownload(
+  data: PageData,
+  marks: Marks,
+): { name: string; text: string } {
+  return {
+    name: `contact-sheet-labels-${data.key}.json`,
+    text: `${JSON.stringify(labelsFile(data, marks), null, 2)}\n`,
+  };
+}
+
+/** The photo a query opens on: its first photo without a choice, or its first photo when every one has one. */
+export function firstOpen(query: PageQuery, marks: Marks): number {
+  return Math.max(
+    query.photos.findIndex(
+      ({ imageId }) => marks[query.id]?.[imageId] === undefined,
+    ),
+    0,
+  );
+}
+
+/**
+ * Whether a key may mark a photo whose top edge is at `top`: only when that
+ * edge shows between the sticky header and the bottom of the window. A key
+ * aimed at a photo out of sight brings it into view and marks nothing.
+ */
+export function inSight(
+  top: number,
+  headerBottom: number,
+  windowHeight: number,
+): boolean {
+  return top >= headerBottom - 1 && top < windowHeight - 48;
+}
