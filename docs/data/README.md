@@ -24,7 +24,7 @@ Notes:
 - The captions come from the "textual captions only" files, which hold the same captions as the full narratives without voice and mouse traces (about 180 MB in all instead of about 20 GB).
 - The train label file and the train image list (2.7 GB each) are streamed and never stored whole: only rows of captioned images are kept, and of the labels only the positive ones (`Confidence` 1).
 - **Photo files come from the CVDF mirror**, `https://open-images-dataset.s3.amazonaws.com/{split}/{imageId}.jpg`, which the Open Images download page links for downloading images ([CVDF instructions](https://github.com/cvdfoundation/open-images-dataset#download-images-with-bounding-boxes-annotations)). The mirror holds the dataset's own copies, rescaled to 1,024 pixels on the long side (3,942 of the 4,000; a few are smaller, four were larger). The manifest keeps each photo's Flickr `OriginalURL` and landing page for attribution.
-- Why not Flickr: the first runs downloaded from each `OriginalURL` on Flickr. After about 90 requests in one minute Flickr's CDN answered HTTP 429 to the script for about an hour; after it lifted, about 50 more requests at one every three to four seconds brought the 429 back. At that pace 5,000 requests would take a day or more, so the photos come from the mirror, which is built for bulk download. Of 132 photos tried on Flickr, 20 (15 percent) answered HTTP 404 or 410: their authors have deleted them or made them private. The mirror still serves such photos, so the gallery includes some photos that are no longer on Flickr; see "Not verified".
+- Why not Flickr: the first runs downloaded from each `OriginalURL` on Flickr. After about 90 requests in one minute Flickr's CDN answered HTTP 429 to the script for about an hour; after it lifted, about 50 more requests at one every three to four seconds brought the 429 back. At that pace 5,000 requests would take a day or more, so the photos come from the mirror, which is built for bulk download. Of 132 photos tried on Flickr, 20 (15 percent) answered HTTP 404 or 410: their authors have deleted them or made them private. The mirror still serves such photos, so the gallery includes some photos that are no longer on Flickr; see "Not verified". Section 7(b) of the [CC BY 2.0 licence](https://creativecommons.org/licenses/by/2.0/legalcode) says that when an author stops distributing a work, the licence is not withdrawn for copies already received; the owner has not yet decided whether to keep these photos.
 - **Rotation.** The mirror stores the pixels as uploaded, so the script turns each photo counter-clockwise by the `Rotation` column (0, 90, 180 or 270 degrees; checked by eye on two photos listed with 270). Of 671,469 image rows kept, 6,556 need a turn and 92,153 give no rotation; those are used as stored. Flickr itself now serves photos already upright and capped at 1,024 pixels, so `OriginalSize` and `OriginalMD5` describe files that no longer exist and are not checked.
 
 ## Licences
@@ -58,17 +58,17 @@ Link "Localized Narratives" to <https://google.github.io/localized-narratives/>,
 
 ## Selection rule
 
-1. **Splits.** Validation, test and train, the three splits Localized Narratives covers. Validation and test alone give 2,200 photos in tiers 1 to 4; train adds 871 more. Tier 5 fills the remaining 929.
+1. **Splits.** Validation, test and train, the three splits Localized Narratives covers. Validation and test alone give 2,198 photos in tiers 1 to 4; train adds 867 more. Tier 5 fills the remaining 935.
 2. **Labels.** Only human-verified positive image-level labels (`Source` verification or crowdsource-verification, `Confidence` 1). Machine labels are not used.
 3. **Theme.** A photo takes the first of these tiers whose every group it matches with at least one label. Every tier also needs a food label: Food, Dish, Cuisine, Meal, Fast food, Snack, Meat, Recipe, Ingredient, Staple food, Produce or Street food.
 
    | Tier | Name                                     | Needs a positive label from                                                                                                         | Candidates | Selected |
    | ---- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------- |
-   | 1    | Street food and vendors                  | Street food, Hawker, Vendor or Food truck                                                                                           | 144        | 144      |
-   | 2    | Prepared food at a market or on a street | Market, Marketplace, Bazaar or Street, **and** Dish, Cuisine, Fast food, Snack, Fried food, Junk food, Meal or Cooking              | 70         | 70       |
+   | 1    | Street food and vendors                  | Street food, Hawker, Vendor or Food truck                                                                                           | 142        | 142      |
+   | 2    | Prepared food at a market or on a street | Market, Marketplace, Bazaar or Street, **and** Dish, Cuisine, Fast food, Snack, Fried food, Junk food, Meal or Cooking              | 68         | 68       |
    | 3    | Classic street dishes and open cooking   | Satay, Yakitori, Kebab, Skewer, Bánh mì, Taco, Hot dog, Churro, Grilling, Barbecue or Deep frying                                   | 1,233      | 1,233    |
-   | 4    | Street-style dishes                      | Dumpling, Pho, Noodle, Ramen, Fried rice, Wok, Asian food, Chinese food, Thai food, Vietnamese food, Mexican food or Indian cuisine | 1,624      | 1,624    |
-   | 5    | Fast food                                | Fast food, Junk food, Take-out food, French fries or Hamburger                                                                      | 6,507      | 929      |
+   | 4    | Street-style dishes                      | Dumpling, Pho, Noodle, Ramen, Fried rice, Wok, Asian food, Chinese food, Thai food, Vietnamese food, Mexican food or Indian cuisine | 1,622      | 1,622    |
+   | 5    | Fast food                                | Fast food, Junk food, Take-out food, French fries or Hamburger                                                                      | 6,503      | 935      |
 
    Class identifiers are in [`ingest/theme.ts`](../../ingest/theme.ts); the script stops if a name there no longer matches the dataset's class list.
 
@@ -95,7 +95,14 @@ Link "Localized Narratives" to <https://google.github.io/localized-narratives/>,
 
 5. **Caption.** The photo needs a non-empty Localized Narratives caption. When several annotators described it, the caption of the lowest `annotator_id` is kept.
 6. **Licence and attribution.** `License` must be exactly `https://creativecommons.org/licenses/by/2.0/`, and `Author`, `AuthorProfileURL`, `OriginalLandingURL` and `OriginalURL` must be non-empty.
-7. **Removed by hand.** Image identifiers listed in [`removed-image-ids.txt`](removed-image-ids.txt), one per line, are dropped, so they stay out even if a label rule would let them back. It holds 38 photos found unfit by eye: the 33 the review named (27 with a recognisable face as the subject, a child in a printed advert, 5 close-ups of readable number plates) and its 2 borderline ones, plus 3 found in the second 100-photo sample (a man cooking at home and two waiters, faces as the subject). Removal requests from rights holders go in the same file. 24 of the 38 still matched a tier.
+7. **Removed by hand.** Image identifiers listed in [`removed-image-ids.txt`](removed-image-ids.txt), one per line, are dropped, so they stay out even if a label rule would let them back. It holds 48 photos looked at by eye:
+   - 33 the first review named as unfit (27 with a recognisable face as the subject, a child in a printed advert, 5 close-ups of readable number plates) and its 2 borderline ones;
+   - 3 found in the second 100-photo sample (a man cooking at home and two waiters, faces as the subject);
+   - 7 the re-review named as unfit (vendors' and a baker's faces, people eating, a child, a family at a table);
+   - 3 with no food in them (a jewellery stall, a graffiti wall with a political slogan, an empty pan).
+
+   Removal requests from rights holders go in the same file. 34 of the 48 still matched a tier.
+
 8. **Order.** Tier first, then the SHA-256 of `{seed}:{imageId}` with the seed `contact-sheet`. The same options and source files give a byte-identical `candidates.jsonl`.
 9. **Download.** Photos are fetched from the mirror in that order, four at a time with a one-second pause between batches, until 4,000 are written. Network and server errors are retried with backoff. A photo that does not download or does not decode is written to `failures.jsonl` and replaced by the next candidate. An HTTP 429 is not a failure: the script waits as the host asks and, if the host still refuses after five attempts, stops so the run can resume later.
 
@@ -107,33 +114,33 @@ Each photo is turned upright, resized to at most 1,600 pixels on the long side (
 - A label says something is in the photo, not that it is the subject. A "Street food" photo may be mostly crowd, and a "Noodle" photo may be a home kitchen.
 - Captions describe people ("a man in a red cap") and may say more than the photo owner would; they are shown as the annotators wrote them.
 - Faces in the remaining photos are not blurred. The plan forbids recognisable faces in uploads (plan section 6); for dataset photos this rule excludes only those labelled with a face, a portrait or a selfie. Several selected photos show people's faces without such a label: a woman drinking at a café, diners at a bar, a man at his grill.
-- After the label rule about 1 selected photo in 60 is still unfit, by the review's estimate from a 60-row sample; the second 100-photo sample found 3, now removed by hand. Labels cannot find these.
+- After the label rule about 1 selected photo in 60 to 1 in 30 is still unfit. Random samples looked at by eye found 1 in 60 of the whole set, 3 in 40 of the tier 5 replacements and 7 in 200 across both reviews and the author's sample; all of those are now removed by hand. Labels cannot find these.
 - Labels can be wrong, and plan section 4 turns labels into eval queries, so these need care there:
-  - `Pole dance` was verified on 57 earlier selected photos and none shows a dance; all but one lacked food and left with the food rule. The one left, `646254bc40ddc4e4`, is a graffiti wall.
+  - `Pole dance` was verified on 57 earlier selected photos and none shows a dance. 54 lacked food and left with the food rule, 2 left through the exclusions, and the last, `646254bc40ddc4e4` (a graffiti wall), is on the removal list.
   - `Grilling` on photos without food meant a car grille (cars, buses).
-  - `Dish` sometimes means a satellite dish: it is the only food label on 6 selected photos, among them the graffiti wall.
+  - `Dish` sometimes means a satellite dish: it was the only food label on 6 selected photos, and the 3 of them that show no food are on the removal list.
   - A camper van was labelled `Food truck`.
 
 ## Counts
 
-Final run on 25 December 2026: 4,000 photos, 0 download failures, 544,995,489 bytes of photos.
+Final run on 25 December 2026: 4,000 photos, 0 download failures, 544,768,642 bytes of photos.
 
 | Split      | Photos |
 | ---------- | ------ |
 | validation | 627    |
-| test       | 1,812  |
-| train      | 1,561  |
+| test       | 1,813  |
+| train      | 1,560  |
 
-Photos per theme class (a photo carries several labels): Food 3,291; Dish 2,386; Cuisine 2,307; Fast food 1,549; Meal 980; Noodle 829; Snack 755; Meat 687; Grilling 376; Produce 363; Fried food 291; Taco 233; Chinese food 210; Cooking 186; Deep frying 182; Barbecue 178; Hamburger 173; Dumpling 173; French fries 166; Bánh mì 161; Wok 156; Hot dog 153; Skewer 151; Asian food 150; Junk food 149; Fried rice 137; Kebab 136; Street food 126; Ramen 126; Pho 102; Thai food 96; Market 94; Satay 78; Ingredient 64; Yakitori 63; Marketplace 58; Staple food 57; Recipe 45; Churro 30; Indian cuisine 29; Bazaar 26; Hawker 19; Mexican food 18; Take-out food 14; Vietnamese food 11; Street 9; Vendor 5; Food truck 2.
+Photos per theme class (a photo carries several labels): Food 3,293; Dish 2,386; Cuisine 2,309; Fast food 1,554; Meal 982; Noodle 829; Snack 755; Meat 687; Grilling 376; Produce 363; Fried food 291; Taco 233; Chinese food 210; Cooking 186; Deep frying 182; Barbecue 178; Hamburger 175; Dumpling 173; French fries 166; Bánh mì 161; Wok 154; Hot dog 153; Skewer 151; Junk food 150; Asian food 150; Fried rice 137; Kebab 136; Street food 126; Ramen 126; Pho 102; Thai food 96; Market 92; Satay 78; Ingredient 64; Yakitori 63; Staple food 57; Marketplace 56; Recipe 45; Churro 30; Indian cuisine 29; Bazaar 26; Hawker 18; Mexican food 18; Take-out food 14; Vietnamese food 11; Street 7; Vendor 4; Food truck 2.
 
-**How much of it is street food.** In a sample of 100 photos (rows 7, 47, 87 … 3,967), looked at one by one:
+**How much of it is street food.** In a sample of 100 photos (rows 7, 47, 87 … 3,967 of the set before the re-review's removals), looked at one by one:
 
 - 6 show street food being sold: a street cart, market stalls, a hot-dog cart.
 - 48 show a dish people buy as street food (skewers, tacos, hot dogs, fried chicken, dumplings, fried rice, noodle soups, burgers) without any street around it.
 - 44 show ordinary home or restaurant meals: ramen, sushi, pasta, pizza, home cooking.
 - 2 show no prepared food: a supermarket shelf and a pizza shop sign.
 
-So about half is street food as a person would call it if a typical street dish counts, and 6 percent if only a street scene counts. An earlier sample of the set before review (every 40th row) gave 6, 40, 45 and 9. Open Images labels street context on few photos: across all three splits only 214 captioned CC BY 2.0 photos with a food label and no excluded label carry a street-food, vendor or market label, and all of them are in the set.
+So about half is street food as a person would call it if a typical street dish counts, and 6 percent if only a street scene counts. An earlier sample of the set before review (every 40th row) gave 6, 40, 45 and 9. Open Images labels street context on few photos: across all three splits only 210 captioned CC BY 2.0 photos with a food label, no excluded label and not on the removal list carry a street-food, vendor or market label, and all 210 of them are in the set.
 
 ## The manifest
 
@@ -155,6 +162,8 @@ So about half is street food as a person would call it if a typical street dish 
 | `width`, `height`               | Size of the written file in pixels                                                                       |
 | `file`                          | File name in the photos folder: `imageId` plus `.jpg`                                                    |
 | `sha256`                        | SHA-256 of the written file                                                                              |
+
+Author and title are plain text, but every page must still escape them on output and render them as text, never as HTML. `plainText` decodes `&quot;`, `&amp;`, `&lt;`, `&gt;`, `&apos;`, `&nbsp;`, `&eacute;` and numeric entities once, then removes tags and anything that could open one until nothing changes. Two limits remain: other named entities stay encoded (the sources use none), and text in angle brackets that looks like a tag is removed with them, so `Bob <bob> Smith` becomes `Bob  Smith` (no selected row has one).
 
 The test `ingest/manifest.test.ts` fails in CI when any committed row lacks an attribution field, a caption, a label name or its size, or when its identifier or file name is malformed. `npm run ingest -- verify` also checks every file hash against the photos folder.
 
@@ -189,7 +198,7 @@ When a rights holder asks for a photo to be removed:
 - The licence of each photo. Open Images gives no warranty (quoted above), and the script did not visit Flickr pages to check that each licence is still CC BY 2.0.
 - That each author still offers the photo. About 15 percent of the photos tried on Flickr were gone; the same share of this gallery probably is too, and its landing pages lead nowhere. A slow check against Flickr (it allowed about ten requests a minute) could list them for removal.
 - The orientation of the 92,153 images without a `Rotation` value; about 1 percent of those with one need a turn, so a handful of the 4,000 may lie on their side.
-- That every unfit photo is out. About 1 in 60 may remain after the label rule (the review's estimate); labels cannot find them, and only the photos looked at by eye were removed by hand. See "What the labels cannot tell".
+- That every unfit photo is out. About 1 in 60 to 1 in 30 may remain after the label rule (from the samples above); labels cannot find them, and only the photos looked at by eye were removed by hand. See "What the labels cannot tell".
 - That the mirror files match the authors' originals: they are rescaled copies, and the listed MD5s describe the originals.
 - Known limits of `sources`: the MD5 check is skipped when the host sends no `x-goog-hash` header; the MD5s recorded above are not pinned in the code, so a source file that changed together with its published hash would be accepted; and the 2.7 GB train streams have no timeout, so a stalled connection waits.
 - Photo downloads are capped at 20 MiB and 60 seconds each.
