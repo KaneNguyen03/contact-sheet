@@ -139,12 +139,12 @@ describe("what a method can learn from when it is called", () => {
     expect(await callsOf(golden, "test")).toEqual(tune);
   }, 120_000);
 
-  test("the calls depend on the inputs alone: new identifiers, swapped types and parts and no relevant photos leave them unchanged, and they are not in identifier order", async () => {
+  test("the calls depend on the inputs alone: reversed query order, new identifiers, swapped types and parts and no relevant photos leave them unchanged, and they are not in identifier order", async () => {
     const golden = await loadGolden(repository);
     const calls = await callsOf(golden, "test");
     const disguised: Golden = {
       ...golden,
-      queries: golden.queries.map((item, index) => ({
+      queries: golden.queries.toReversed().map((item, index) => ({
         ...item,
         id: `q${String(golden.queries.length - index).padStart(4, "0")}`,
         type:
