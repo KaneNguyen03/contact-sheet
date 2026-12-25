@@ -140,6 +140,35 @@ async function readCaptions(
 
 const excludedIds = new Set(excludedClasses.map((excluded) => excluded.id));
 
+/** Every Open Images image identifier: 16 lower-case hexadecimal digits. */
+export const imageIdPattern = /^[0-9a-f]{16}$/;
+
+const namedEntities: Record<string, string> = {
+  amp: "&",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  nbsp: " ",
+};
+
+/** Turns an author or title as Flickr gave it into plain text: entities decoded once, markup removed. */
+export function plainText(html: string): string {
+  return html
+    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (entity, name: string) => {
+      const code = /^#x/i.test(name)
+        ? parseInt(name.slice(2), 16)
+        : name.startsWith("#")
+          ? Number(name.slice(1))
+          : undefined;
+      if (code === undefined)
+        return namedEntities[name.toLowerCase()] ?? entity;
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    })
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .trim();
+}
+
 function tierOf(labels: ReadonlySet<string>): number {
   return (
     themeTiers.findIndex((tier) =>
@@ -209,7 +238,7 @@ export async function selectCandidates(
       const attribution = {
         originalUrl: image.OriginalURL ?? "",
         landingUrl: image.OriginalLandingURL ?? "",
-        author: (image.Author ?? "").trim(),
+        author: plainText(image.Author ?? ""),
         authorProfileUrl: image.AuthorProfileURL ?? "",
       };
       if (
@@ -219,6 +248,10 @@ export async function selectCandidates(
         withoutLicenceOrAttribution += 1;
         continue;
       }
+      if (!imageIdPattern.test(imageId)) {
+        throw new Error(`invalid image identifier ${imageId}`);
+      }
+      const title = plainText(image.Title ?? "");
       tiers.delete(imageId);
       candidates.push({
         imageId,
@@ -227,7 +260,7 @@ export async function selectCandidates(
         ...attribution,
         licenseName: ccBy20.name,
         licenseUrl: ccBy20.url,
-        title: (image.Title ?? "").trim(),
+        title: title === "undefined" ? "" : title,
         caption: narrative.caption,
         captionAnnotatorId: narrative.annotatorId,
         rotation: Number(image.Rotation) || 0,

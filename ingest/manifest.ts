@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Candidate } from "./select.ts";
+import { imageIdPattern, type Candidate } from "./select.ts";
 import { ccBy20 } from "./theme.ts";
 
 /** One published photo: its selection record plus the file written for it. */
@@ -57,6 +57,11 @@ export function rowProblems(row: ManifestRow): string[] {
   if (!(row.width > 0 && row.height > 0)) {
     problems.push("missing width or height");
   }
+  if (!imageIdPattern.test(row.imageId ?? "")) {
+    problems.push("imageId is not 16 hexadecimal digits");
+  } else if (row.file && row.file !== `${row.imageId}.jpg`) {
+    problems.push(`file is not ${row.imageId}.jpg`);
+  }
   return problems.map(
     (problem) => `${row.imageId || "(no imageId)"}: ${problem}`,
   );
@@ -72,7 +77,12 @@ export async function verifyManifest(
   for (const row of rows) {
     if (seen.has(row.imageId)) problems.push(`${row.imageId}: duplicate row`);
     seen.add(row.imageId);
-    if (typeof row.file !== "string" || !row.file) continue;
+    if (
+      !imageIdPattern.test(row.imageId) ||
+      row.file !== `${row.imageId}.jpg`
+    ) {
+      continue;
+    }
     const data = await readFile(join(photosDir, row.file)).catch(
       () => undefined,
     );

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
 import { parseJsonLines, sha256, type ManifestRow } from "./manifest.ts";
-import type { Candidate } from "./select.ts";
+import { imageIdPattern, type Candidate } from "./select.ts";
 import { userAgent } from "./sources.ts";
 
 /** The longest side, in pixels, of every photo written. */
@@ -18,8 +18,9 @@ export interface Failure {
 
 /**
  * Where a photo is downloaded from: the Open Images mirror that the CVDF
- * hosts for bulk download, which serves each image at most 1,024 pixels on
- * the long side. Attribution keeps the photo's original address.
+ * hosts for bulk download, which serves nearly every image rescaled to 1,024
+ * pixels on the long side (a few are smaller or larger). Attribution keeps
+ * the photo's original address.
  */
 export const mirrorUrl = (candidate: Pick<Candidate, "split" | "imageId">) =>
   `https://open-images-dataset.s3.amazonaws.com/${candidate.split}/${candidate.imageId}.jpg`;
@@ -39,22 +40,59 @@ export class RateLimited extends Error {}
 const retryableStatus = new Set([408, 425, 500, 502, 503, 504]);
 const maxAttempts = 5;
 
+/** The largest photo response accepted, in bytes; mirror files are under 2 MB. */
+export const maxPhotoBytes = 20 * 1024 * 1024;
+
+/** How fetchImage waits and sets deadlines; tests pass one that takes no time. */
+export interface FetchClock {
+  readonly sleep: (ms: number) => Promise<unknown>;
+  readonly deadline: (ms: number) => AbortSignal;
+}
+
+const realClock: FetchClock = {
+  sleep,
+  deadline: (ms) => AbortSignal.timeout(ms),
+};
+
+async function readCapped(response: Response): Promise<Uint8Array> {
+  const declared = Number(response.headers.get("content-length"));
+  if (declared > maxPhotoBytes) {
+    await response.body?.cancel();
+    throw new PermanentFailure(
+      `content-length ${declared} is over ${maxPhotoBytes} bytes`,
+    );
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of response.body ?? []) {
+    total += chunk.length;
+    if (total > maxPhotoBytes) {
+      throw new PermanentFailure(`body is over ${maxPhotoBytes} bytes`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 /**
- * Downloads one photo. Retries with backoff on network errors and server
- * errors, and waits as the host asks (Retry-After, or a minute per attempt)
- * when it answers 429.
+ * Downloads one photo of at most maxPhotoBytes within 60 seconds. Retries
+ * with backoff on network errors, timeouts and server errors, and waits as
+ * the host asks (Retry-After, or a minute per attempt) when it answers 429.
  */
-export async function fetchImage(url: string): Promise<Uint8Array> {
+export async function fetchImage(
+  url: string,
+  clock: FetchClock = realClock,
+): Promise<Uint8Array> {
   for (let attempt = 1; ; attempt += 1) {
     let waitMs = 2_000 * 2 ** attempt;
     try {
       const response = await fetch(url, {
         headers: { "user-agent": userAgent },
-        signal: AbortSignal.timeout(60_000),
+        signal: clock.deadline(60_000),
       });
       const type = response.headers.get("content-type") ?? "";
       if (response.ok && !response.redirected && type.startsWith("image/")) {
-        return new Uint8Array(await response.arrayBuffer());
+        return await readCapped(response);
       }
       await response.body?.cancel();
       if (response.redirected) {
@@ -82,7 +120,7 @@ export async function fetchImage(url: string): Promise<Uint8Array> {
         throw error;
       }
     }
-    await sleep(waitMs);
+    await clock.sleep(waitMs);
   }
 }
 
@@ -105,8 +143,9 @@ export async function encodePhoto(
   return { data, width: info.width, height: info.height };
 }
 
-async function readJsonLines<T>(path: string): Promise<T[]> {
-  return parseJsonLines<T>(await readFile(path, "utf8").catch(() => ""));
+async function readCompleteJsonLines<T>(path: string): Promise<T[]> {
+  const text = await readFile(path, "utf8").catch(() => "");
+  return parseJsonLines<T>(text.slice(0, text.lastIndexOf("\n") + 1));
 }
 
 /** Options for the photo step. */
@@ -122,13 +161,18 @@ export interface PhotoOptions {
  * Walks the candidates in order until the target count is written. A failed
  * photo is recorded and replaced by the next candidate. A photo already in
  * the manifest or the failures is reused instead of downloaded again, so an
- * interrupted run continues where it stopped, and the manifest always ends
- * as the first target candidates that downloaded.
+ * interrupted run continues where it stopped (a line cut short by the
+ * interruption is dropped and its photo done again), and the manifest always
+ * ends as the first target candidates that downloaded.
  */
 export async function downloadPhotos(
   candidates: readonly Candidate[],
   options: PhotoOptions,
 ): Promise<{ rows: ManifestRow[]; failures: Failure[] }> {
+  const invalid = candidates.find(
+    (candidate) => !imageIdPattern.test(candidate.imageId),
+  );
+  if (invalid) throw new Error(`invalid image identifier ${invalid.imageId}`);
   const paths = outputPaths(options.dataDir);
   await mkdir(paths.photos, { recursive: true });
   const position = new Map(
@@ -147,19 +191,20 @@ export async function downloadPhotos(
     );
   };
   const written = new Map(
-    (await readJsonLines<ManifestRow>(paths.manifest)).map((row) => [
+    (await readCompleteJsonLines<ManifestRow>(paths.manifest)).map((row) => [
       row.imageId,
       row,
     ]),
   );
   const failed = new Map(
-    (await readJsonLines<Failure>(paths.failures)).map((failure) => [
+    (await readCompleteJsonLines<Failure>(paths.failures)).map((failure) => [
       failure.imageId,
       failure,
     ]),
   );
   const rows: ManifestRow[] = [];
   const failures: Failure[] = [];
+  const attempted = new Set<string>();
 
   const tryOne = async (
     candidate: Candidate,
@@ -202,7 +247,12 @@ export async function downloadPhotos(
       const failure = failed.get(candidate.imageId);
       if (row) rows.push({ ...row, ...candidate });
       else if (failure) failures.push(failure);
-      else batch.push(candidate);
+      else if (attempted.has(candidate.imageId)) {
+        throw new Error(`${candidate.imageId} is a candidate twice`);
+      } else {
+        attempted.add(candidate.imageId);
+        batch.push(candidate);
+      }
     }
     if (batch.length === 0) continue;
     for (const result of await Promise.all(batch.map(tryOne))) {

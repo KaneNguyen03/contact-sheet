@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -14,11 +14,11 @@ import { ccBy20 } from "./theme.ts";
 const photo = new TextEncoder().encode("synthetic photo bytes");
 
 const row: ManifestRow = {
-  imageId: "v-street",
+  imageId: "0123456789abcdef",
   split: "validation",
   tier: 1,
-  originalUrl: "https://photos.example/v-street.jpg",
-  landingUrl: "https://photos.example/page/v-street",
+  originalUrl: "https://photos.example/0123456789abcdef.jpg",
+  landingUrl: "https://photos.example/page/0123456789abcdef",
   author: "Ana",
   authorProfileUrl: "https://photos.example/people/ana",
   licenseName: ccBy20.name,
@@ -30,7 +30,7 @@ const row: ManifestRow = {
   rotation: 0,
   width: 1600,
   height: 1067,
-  file: "v-street.jpg",
+  file: "0123456789abcdef.jpg",
   sha256: sha256(photo),
 };
 
@@ -62,7 +62,33 @@ describe("rowProblems", () => {
     ["hash", { sha256: "" }, "missing sha256"],
   ])("reports a row without its %s", (_field, change, problem) => {
     expect(rowProblems({ ...row, ...change } as ManifestRow)).toEqual([
-      `v-street: ${problem}`,
+      `0123456789abcdef: ${problem}`,
+    ]);
+  });
+});
+
+describe("S3: identifiers and file names", () => {
+  test("rowProblems refuses an identifier that is not 16 hexadecimal digits", () => {
+    expect(
+      rowProblems({ ...row, imageId: "../escaped", file: "../escaped.jpg" }),
+    ).toEqual(["../escaped: imageId is not 16 hexadecimal digits"]);
+  });
+
+  test("rowProblems refuses a file name other than the identifier plus .jpg", () => {
+    expect(rowProblems({ ...row, file: "../0123456789abcdef.jpg" })).toEqual([
+      "0123456789abcdef: file is not 0123456789abcdef.jpg",
+    ]);
+  });
+
+  test("verifyManifest does not read a file outside the photos folder", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "manifest-"));
+    const photosDir = join(dataDir, "photos");
+    await mkdir(photosDir);
+    await writeFile(join(dataDir, "escaped.jpg"), photo);
+    const escaped = { ...row, imageId: "../escaped", file: "../escaped.jpg" };
+
+    expect(await verifyManifest([escaped], photosDir)).toEqual([
+      "../escaped: imageId is not 16 hexadecimal digits",
     ]);
   });
 });
@@ -77,7 +103,7 @@ describe("verifyManifest", () => {
     changed[0] = (changed[0] ?? 0) ^ 1;
     await writeFile(join(photosDir, row.file), changed);
     expect(await verifyManifest([row], photosDir)).toEqual([
-      "v-street: file v-street.jpg does not match its sha256",
+      "0123456789abcdef: file 0123456789abcdef.jpg does not match its sha256",
     ]);
   });
 
@@ -85,16 +111,16 @@ describe("verifyManifest", () => {
     const photosDir = await mkdtemp(join(tmpdir(), "manifest-"));
     const withoutFile = { ...row, file: undefined } as unknown as ManifestRow;
     expect(await verifyManifest([withoutFile], photosDir)).toEqual([
-      "v-street: missing file",
+      "0123456789abcdef: missing file",
     ]);
   });
 
   test("fails on a missing file and a duplicate row", async () => {
     const photosDir = await mkdtemp(join(tmpdir(), "manifest-"));
     expect(await verifyManifest([row, row], photosDir)).toEqual([
-      "v-street: file v-street.jpg is missing",
-      "v-street: duplicate row",
-      "v-street: file v-street.jpg is missing",
+      "0123456789abcdef: file 0123456789abcdef.jpg is missing",
+      "0123456789abcdef: duplicate row",
+      "0123456789abcdef: file 0123456789abcdef.jpg is missing",
     ]);
   });
 });

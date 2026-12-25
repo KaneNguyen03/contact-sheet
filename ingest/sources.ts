@@ -80,7 +80,12 @@ class CountingHash extends Transform {
 
 type Keep = (header: readonly string[]) => (record: string) => boolean;
 
-async function streamToFile(
+/**
+ * Streams one published file to path, keeping only the records keep allows,
+ * and fails without writing path when the bytes do not match the MD5 the
+ * host publishes.
+ */
+export async function streamToFile(
   url: string,
   path: string,
   keep: Keep | undefined,

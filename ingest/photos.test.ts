@@ -1,12 +1,16 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { sha256 } from "./manifest.ts";
 import {
   downloadPhotos,
   encodePhoto,
+  fetchImage,
+  maxPhotoBytes,
   maxSide,
   mirrorUrl,
   outputPaths,
@@ -15,7 +19,10 @@ import {
 import type { Candidate } from "./select.ts";
 import { ccBy20 } from "./theme.ts";
 
-const candidate = (imageId: string): Candidate => ({
+const key = (name: string) =>
+  createHash("sha256").update(name).digest("hex").slice(0, 16);
+
+const candidate = (name: string, imageId = key(name)): Candidate => ({
   imageId,
   split: "validation",
   tier: 1,
@@ -32,6 +39,14 @@ const candidate = (imageId: string): Candidate => ({
   rotation: 0,
 });
 
+const names = new Map(
+  ["first", "gone", "broken", "fourth", "fifth", "sixth"].map((name) => [
+    key(name),
+    name,
+  ]),
+);
+const nameOf = (imageId: string) => names.get(imageId) ?? imageId;
+
 const wideJpeg = () =>
   sharp({
     create: { width: 3200, height: 1000, channels: 3, background: "#c84" },
@@ -39,6 +54,15 @@ const wideJpeg = () =>
     .jpeg()
     .withExif({ IFD0: { Artist: "someone", Copyright: "someone" } })
     .toBuffer();
+
+const noWait = {
+  sleep: async () => undefined,
+  deadline: () => new AbortController().signal,
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 test("encodePhoto shrinks the long side, applies orientation and drops metadata", async () => {
   const rotated = await sharp({
@@ -96,8 +120,8 @@ test("downloadPhotos replaces failed photos, resumes, and drops rows that are no
   const fetched: string[] = [];
   const fetch = async (url: string) => {
     fetched.push(url);
-    if (url.includes("gone")) throw new Error("HTTP 404");
-    if (url.includes("broken")) return new Uint8Array([1, 2, 3]);
+    if (url.includes(key("gone"))) throw new Error("HTTP 404");
+    if (url.includes(key("broken"))) return new Uint8Array([1, 2, 3]);
     return photo;
   };
   const candidates = [
@@ -107,13 +131,15 @@ test("downloadPhotos replaces failed photos, resumes, and drops rows that are no
     "fourth",
     "fifth",
     "sixth",
-  ].map(candidate);
+  ].map((name) => candidate(name));
   const options = { dataDir, target: 2, concurrency: 4, pauseMs: 0, fetch };
 
   const { rows, failures } = await downloadPhotos(candidates, options);
 
-  expect(rows.map((row) => row.imageId)).toEqual(["first", "fourth"]);
-  expect(failures.map((failure) => [failure.imageId, failure.reason])).toEqual([
+  expect(rows.map((row) => nameOf(row.imageId))).toEqual(["first", "fourth"]);
+  expect(
+    failures.map((failure) => [nameOf(failure.imageId), failure.reason]),
+  ).toEqual([
     ["gone", "HTTP 404"],
     ["broken", expect.stringContaining("unsupported image format")],
   ]);
@@ -127,7 +153,7 @@ test("downloadPhotos replaces failed photos, resumes, and drops rows that are no
   const resumed = await downloadPhotos(candidates, { ...options, target: 3 });
 
   expect(fetched).toEqual([mirrorUrl(candidate("fifth"))]);
-  expect(resumed.rows.map((row) => row.imageId)).toEqual([
+  expect(resumed.rows.map((row) => nameOf(row.imageId))).toEqual([
     "first",
     "fourth",
     "fifth",
@@ -143,7 +169,7 @@ test("downloadPhotos replaces failed photos, resumes, and drops rows that are no
   });
 
   expect(fetched).toEqual([mirrorUrl(candidate("sixth"))]);
-  expect(withoutFirst.rows.map((row) => row.imageId)).toEqual([
+  expect(withoutFirst.rows.map((row) => nameOf(row.imageId))).toEqual([
     "fourth",
     "fifth",
     "sixth",
@@ -151,12 +177,15 @@ test("downloadPhotos replaces failed photos, resumes, and drops rows that are no
 
   fetched.length = 0;
   const reordered = await downloadPhotos(
-    ["sixth", "fifth", "fourth"].map((id) => ({ ...candidate(id), tier: 2 })),
+    ["sixth", "fifth", "fourth"].map((name) => ({
+      ...candidate(name),
+      tier: 2,
+    })),
     { ...options, target: 2 },
   );
 
   expect(fetched).toEqual([]);
-  expect(reordered.rows.map((row) => [row.imageId, row.tier])).toEqual([
+  expect(reordered.rows.map((row) => [nameOf(row.imageId), row.tier])).toEqual([
     ["sixth", 2],
     ["fifth", 2],
   ]);
@@ -183,6 +212,186 @@ test("downloadPhotos stops without recording a failure when the host keeps rate 
   expect(
     await readFile(outputPaths(dataDir).failures, "utf8").catch(() => ""),
   ).toBe("");
+});
+
+test("downloadPhotos ends with an error instead of trying a candidate twice", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
+  const fetch = async () => {
+    throw new Error("HTTP 404");
+  };
+  const twice = candidate("twice");
+
+  await expect(
+    downloadPhotos([twice, twice], {
+      dataDir,
+      target: 1,
+      concurrency: 4,
+      pauseMs: 0,
+      fetch,
+    }),
+  ).rejects.toThrow(twice.imageId);
+});
+
+test("S3: downloadPhotos refuses an image identifier that could leave the photos folder", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
+  const fetched: string[] = [];
+  const photo = await wideJpeg();
+
+  await expect(
+    downloadPhotos([candidate("escaped", "../escaped")], {
+      dataDir,
+      target: 1,
+      concurrency: 4,
+      pauseMs: 0,
+      fetch: async (url: string) => {
+        fetched.push(url);
+        return photo;
+      },
+    }),
+  ).rejects.toThrow("../escaped");
+  expect(fetched).toEqual([]);
+  expect(existsSync(join(dataDir, "escaped.jpg"))).toBe(false);
+});
+
+test("N7: a resume drops a truncated last line and does that photo again", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "photos-"));
+  const photo = await wideJpeg();
+  const first = await downloadPhotos([candidate("first")], {
+    dataDir,
+    target: 1,
+    concurrency: 4,
+    pauseMs: 0,
+    fetch: async () => photo,
+  });
+  const complete = `${JSON.stringify(first.rows[0])}\n`;
+  await writeFile(
+    outputPaths(dataDir).manifest,
+    `${complete}{"imageId":"${key("fourth")}","spl`,
+  );
+  await writeFile(outputPaths(dataDir).failures, '{"imageId":"');
+  const fetched: string[] = [];
+
+  const resumed = await downloadPhotos(
+    [candidate("first"), candidate("fourth")],
+    {
+      dataDir,
+      target: 2,
+      concurrency: 4,
+      pauseMs: 0,
+      fetch: async (url: string) => {
+        fetched.push(url);
+        return photo;
+      },
+    },
+  );
+
+  expect(fetched).toEqual([mirrorUrl(candidate("fourth"))]);
+  expect(resumed.rows.map((row) => nameOf(row.imageId))).toEqual([
+    "first",
+    "fourth",
+  ]);
+});
+
+const imageResponse = (
+  body: ConstructorParameters<typeof Response>[0],
+  headers: Record<string, string> = {},
+) =>
+  new Response(body, { headers: { "content-type": "image/jpeg", ...headers } });
+
+const streamOf = (bytes: number) => {
+  let left = bytes;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const size = Math.min(left, 1024 * 1024);
+      left -= size;
+      if (size > 0) controller.enqueue(new Uint8Array(size));
+      else controller.close();
+    },
+  });
+};
+
+test("S4: fetchImage refuses a response that declares more than the size limit", async () => {
+  vi.stubGlobal("fetch", async () =>
+    imageResponse(new Uint8Array(8), { "content-length": "34359738368" }),
+  );
+
+  await expect(
+    fetchImage("https://photos.example/big.jpg", noWait),
+  ).rejects.toThrow("34359738368");
+});
+
+test("S4: fetchImage stops reading at the size limit when the length is missing or wrong", async () => {
+  vi.stubGlobal("fetch", async () =>
+    imageResponse(streamOf(maxPhotoBytes + 1)),
+  );
+  await expect(
+    fetchImage("https://photos.example/unsized.jpg", noWait),
+  ).rejects.toThrow(String(maxPhotoBytes));
+
+  vi.stubGlobal("fetch", async () =>
+    imageResponse(streamOf(maxPhotoBytes + 1), { "content-length": "10" }),
+  );
+  await expect(
+    fetchImage("https://photos.example/lying.jpg", noWait),
+  ).rejects.toThrow(String(maxPhotoBytes));
+});
+
+test("fetchImage reads a photo under the limit", async () => {
+  vi.stubGlobal("fetch", async () => imageResponse(streamOf(3000)));
+
+  expect(
+    (await fetchImage("https://photos.example/small.jpg", noWait)).length,
+  ).toBe(3000);
+});
+
+test("fetchImage waits as the host asks on HTTP 429, then stops with RateLimited", async () => {
+  const waits: number[] = [];
+  let calls = 0;
+  vi.stubGlobal("fetch", async () => {
+    calls += 1;
+    return new Response("slow down", {
+      status: 429,
+      headers: calls === 1 ? { "retry-after": "7" } : {},
+    });
+  });
+
+  await expect(
+    fetchImage("https://photos.example/limited.jpg", {
+      ...noWait,
+      sleep: async (ms: number) => {
+        waits.push(ms);
+      },
+    }),
+  ).rejects.toThrow(RateLimited);
+  expect(waits).toEqual([7_000, 120_000, 180_000, 240_000]);
+});
+
+test("fetchImage cuts off a response that never ends when its deadline passes", async () => {
+  let calls = 0;
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    calls += 1;
+    const signal = init?.signal;
+    return imageResponse(
+      new ReadableStream({
+        start(controller) {
+          if (!signal) return;
+          if (signal.aborted) controller.error(signal.reason);
+          signal.addEventListener("abort", () =>
+            controller.error(signal.reason),
+          );
+        },
+      }),
+    );
+  });
+
+  await expect(
+    fetchImage("https://photos.example/stuck.jpg", {
+      sleep: async () => undefined,
+      deadline: () =>
+        AbortSignal.abort(new DOMException("deadline passed", "TimeoutError")),
+    }),
+  ).rejects.toThrow("deadline passed");
+  expect(calls).toBe(5);
 });
 
 test("mirrorUrl points at the split folder of the CVDF mirror", () => {
