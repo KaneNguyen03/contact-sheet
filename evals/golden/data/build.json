@@ -1,0 +1,933 @@
+{
+  "seed": "contact-sheet-golden",
+  "manifestRows": 4000,
+  "manifestSha256": "fa2927120cbbbb81a67e341e82f941e70caa8c23dd7c3c9d2a6ae51af5a5b225",
+  "rules": {
+    "labels": {
+      "minRelevant": 10,
+      "maxShare": 0.1,
+      "collisionShare": 0.4,
+      "pairNarrowing": 0.5,
+      "maxPairsPerLabel": 12,
+      "count": 300
+    },
+    "images": {
+      "count": 150,
+      "minQueryLabels": 3,
+      "minShared": 2,
+      "minRelevant": 5
+    },
+    "paraphrases": {
+      "count": 300,
+      "minDescriptiveWords": 6,
+      "maxOverlap": 0.5,
+      "maxWords": 8,
+      "maxCharacters": 60,
+      "minContentWords": 2,
+      "readingShare": 0.1
+    },
+    "tuneShare": 0.4
+  },
+  "queryLabels": [
+    {
+      "name": "Vegetable",
+      "text": "vegetable",
+      "photos": 386,
+      "searchablePhotos": 365
+    },
+    {
+      "name": "Grilling",
+      "text": "grilling",
+      "photos": 376,
+      "searchablePhotos": 364
+    },
+    {
+      "name": "Noodle soup",
+      "text": "noodle soup",
+      "photos": 304,
+      "searchablePhotos": 288
+    },
+    {
+      "name": "Breakfast",
+      "text": "breakfast",
+      "photos": 302,
+      "searchablePhotos": 274
+    },
+    {
+      "name": "Fried food",
+      "text": "fried food",
+      "photos": 291,
+      "searchablePhotos": 278
+    },
+    {
+      "name": "Pasta",
+      "text": "pasta",
+      "photos": 247,
+      "searchablePhotos": 239
+    },
+    {
+      "name": "Taco",
+      "text": "taco",
+      "photos": 233,
+      "searchablePhotos": 221
+    },
+    {
+      "name": "Seafood",
+      "text": "seafood",
+      "photos": 229,
+      "searchablePhotos": 218
+    },
+    {
+      "name": "Dessert",
+      "text": "dessert",
+      "photos": 228,
+      "searchablePhotos": 216
+    },
+    {
+      "name": "Chinese food",
+      "text": "chinese food",
+      "photos": 210,
+      "searchablePhotos": 196
+    },
+    {
+      "name": "Sandwich",
+      "text": "sandwich",
+      "photos": 205,
+      "searchablePhotos": 190
+    },
+    {
+      "name": "Salad",
+      "text": "salad",
+      "photos": 202,
+      "searchablePhotos": 186
+    },
+    {
+      "name": "Cooking",
+      "text": "cooking",
+      "photos": 186,
+      "searchablePhotos": 176
+    },
+    {
+      "name": "Rice",
+      "text": "rice",
+      "photos": 185,
+      "searchablePhotos": 176
+    },
+    {
+      "name": "Hamburger",
+      "text": "hamburger",
+      "photos": 175,
+      "searchablePhotos": 160
+    },
+    {
+      "name": "Dumpling",
+      "text": "dumpling",
+      "photos": 173,
+      "searchablePhotos": 170
+    },
+    {
+      "name": "French fries",
+      "text": "french fries",
+      "photos": 166,
+      "searchablePhotos": 155
+    },
+    {
+      "name": "Lo mein",
+      "text": "lo mein",
+      "photos": 165,
+      "searchablePhotos": 155
+    },
+    {
+      "name": "Bánh mì",
+      "text": "bánh mì",
+      "photos": 161,
+      "searchablePhotos": 150
+    },
+    {
+      "name": "Drink",
+      "text": "drink",
+      "photos": 160,
+      "searchablePhotos": 145
+    },
+    {
+      "name": "Bread",
+      "text": "bread",
+      "photos": 157,
+      "searchablePhotos": 140
+    },
+    {
+      "name": "Wok",
+      "text": "wok",
+      "photos": 154,
+      "searchablePhotos": 142
+    },
+    {
+      "name": "Hot dog",
+      "text": "hot dog",
+      "photos": 153,
+      "searchablePhotos": 147
+    },
+    {
+      "name": "Skewer",
+      "text": "skewer",
+      "photos": 151,
+      "searchablePhotos": 148
+    },
+    {
+      "name": "Asian food",
+      "text": "asian food",
+      "photos": 150,
+      "searchablePhotos": 146
+    },
+    {
+      "name": "Spoon",
+      "text": "spoon",
+      "photos": 143,
+      "searchablePhotos": 133
+    },
+    {
+      "name": "Frying",
+      "text": "frying",
+      "photos": 129,
+      "searchablePhotos": 123
+    },
+    {
+      "name": "Ramen",
+      "text": "ramen",
+      "photos": 126,
+      "searchablePhotos": 120
+    },
+    {
+      "name": "Street food",
+      "text": "street food",
+      "photos": 126,
+      "searchablePhotos": 122
+    },
+    {
+      "name": "Tray",
+      "text": "tray",
+      "photos": 122,
+      "searchablePhotos": 117
+    },
+    {
+      "name": "Chopsticks",
+      "text": "chopsticks",
+      "photos": 119,
+      "searchablePhotos": 114
+    },
+    {
+      "name": "Barbecue grill",
+      "text": "barbecue grill",
+      "photos": 114,
+      "searchablePhotos": 111
+    },
+    {
+      "name": "Bottle",
+      "text": "bottle",
+      "photos": 113,
+      "searchablePhotos": 107
+    },
+    {
+      "name": "Pho",
+      "text": "pho",
+      "photos": 102,
+      "searchablePhotos": 96
+    },
+    {
+      "name": "Pad thai",
+      "text": "pad thai",
+      "photos": 100,
+      "searchablePhotos": 96
+    },
+    {
+      "name": "Submarine sandwich",
+      "text": "submarine sandwich",
+      "photos": 98,
+      "searchablePhotos": 94
+    },
+    {
+      "name": "Flatbread",
+      "text": "flatbread",
+      "photos": 97,
+      "searchablePhotos": 88
+    },
+    {
+      "name": "Thai food",
+      "text": "thai food",
+      "photos": 96,
+      "searchablePhotos": 90
+    },
+    {
+      "name": "Market",
+      "text": "market",
+      "photos": 92,
+      "searchablePhotos": 87
+    },
+    {
+      "name": "Udon",
+      "text": "udon",
+      "photos": 86,
+      "searchablePhotos": 79
+    },
+    {
+      "name": "Steak",
+      "text": "steak",
+      "photos": 82,
+      "searchablePhotos": 76
+    },
+    {
+      "name": "Fruit",
+      "text": "fruit",
+      "photos": 78,
+      "searchablePhotos": 76
+    },
+    {
+      "name": "Frying pan",
+      "text": "frying pan",
+      "photos": 77,
+      "searchablePhotos": 68
+    },
+    {
+      "name": "Fish (Food)",
+      "text": "fish",
+      "photos": 76,
+      "searchablePhotos": 71
+    },
+    {
+      "name": "Shrimp",
+      "text": "shrimp",
+      "photos": 76,
+      "searchablePhotos": 72
+    },
+    {
+      "name": "Japanese cuisine",
+      "text": "japanese cuisine",
+      "photos": 73,
+      "searchablePhotos": 72
+    },
+    {
+      "name": "Curry",
+      "text": "curry",
+      "photos": 69,
+      "searchablePhotos": 64
+    },
+    {
+      "name": "Pizza",
+      "text": "pizza",
+      "photos": 67,
+      "searchablePhotos": 63
+    },
+    {
+      "name": "Dim sum",
+      "text": "dim sum",
+      "photos": 65,
+      "searchablePhotos": 65
+    },
+    {
+      "name": "Fork",
+      "text": "fork",
+      "photos": 65,
+      "searchablePhotos": 62
+    },
+    {
+      "name": "Stove",
+      "text": "stove",
+      "photos": 65,
+      "searchablePhotos": 58
+    },
+    {
+      "name": "Wonton",
+      "text": "wonton",
+      "photos": 64,
+      "searchablePhotos": 62
+    },
+    {
+      "name": "California roll",
+      "text": "california roll",
+      "photos": 63,
+      "searchablePhotos": 61
+    },
+    {
+      "name": "Tomato",
+      "text": "tomato",
+      "photos": 63,
+      "searchablePhotos": 55
+    },
+    {
+      "name": "Yakitori",
+      "text": "yakitori",
+      "photos": 63,
+      "searchablePhotos": 61
+    },
+    {
+      "name": "Tostada",
+      "text": "tostada",
+      "photos": 62,
+      "searchablePhotos": 57
+    },
+    {
+      "name": "Souvlaki",
+      "text": "souvlaki",
+      "photos": 61,
+      "searchablePhotos": 60
+    },
+    {
+      "name": "Sauce",
+      "text": "sauce",
+      "photos": 60,
+      "searchablePhotos": 57
+    },
+    {
+      "name": "Italian food",
+      "text": "italian food",
+      "photos": 59,
+      "searchablePhotos": 55
+    },
+    {
+      "name": "Sausage",
+      "text": "sausage",
+      "photos": 59,
+      "searchablePhotos": 56
+    },
+    {
+      "name": "Biryani",
+      "text": "biryani",
+      "photos": 53,
+      "searchablePhotos": 50
+    },
+    {
+      "name": "Cheeseburger",
+      "text": "cheeseburger",
+      "photos": 49,
+      "searchablePhotos": 44
+    },
+    {
+      "name": "Fried chicken",
+      "text": "fried chicken",
+      "photos": 48,
+      "searchablePhotos": 44
+    },
+    {
+      "name": "Cheese",
+      "text": "cheese",
+      "photos": 47,
+      "searchablePhotos": 41
+    },
+    {
+      "name": "Baking",
+      "text": "baking",
+      "photos": 46,
+      "searchablePhotos": 43
+    },
+    {
+      "name": "Egg",
+      "text": "egg",
+      "photos": 45,
+      "searchablePhotos": 41
+    },
+    {
+      "name": "Barbecue chicken",
+      "text": "barbecue chicken",
+      "photos": 42,
+      "searchablePhotos": 40
+    },
+    {
+      "name": "Bun (Food)",
+      "text": "bun",
+      "photos": 42,
+      "searchablePhotos": 37
+    },
+    {
+      "name": "Pastry",
+      "text": "pastry",
+      "photos": 42,
+      "searchablePhotos": 39
+    },
+    {
+      "name": "Coffee cup",
+      "text": "coffee cup",
+      "photos": 41,
+      "searchablePhotos": 36
+    },
+    {
+      "name": "Pork",
+      "text": "pork",
+      "photos": 40,
+      "searchablePhotos": 40
+    },
+    {
+      "name": "Soft drink",
+      "text": "soft drink",
+      "photos": 39,
+      "searchablePhotos": 39
+    },
+    {
+      "name": "Burrito",
+      "text": "burrito",
+      "photos": 37,
+      "searchablePhotos": 36
+    },
+    {
+      "name": "Spare ribs",
+      "text": "spare ribs",
+      "photos": 37,
+      "searchablePhotos": 36
+    },
+    {
+      "name": "Menu",
+      "text": "menu",
+      "photos": 33,
+      "searchablePhotos": 33
+    },
+    {
+      "name": "Basket",
+      "text": "basket",
+      "photos": 32,
+      "searchablePhotos": 31
+    },
+    {
+      "name": "Convenience store",
+      "text": "convenience store",
+      "photos": 32,
+      "searchablePhotos": 30
+    },
+    {
+      "name": "Chicken nugget",
+      "text": "chicken nugget",
+      "photos": 31,
+      "searchablePhotos": 28
+    },
+    {
+      "name": "Tempura",
+      "text": "tempura",
+      "photos": 31,
+      "searchablePhotos": 28
+    },
+    {
+      "name": "Churro",
+      "text": "churro",
+      "photos": 30,
+      "searchablePhotos": 30
+    },
+    {
+      "name": "Indian cuisine",
+      "text": "indian cuisine",
+      "photos": 29,
+      "searchablePhotos": 26
+    },
+    {
+      "name": "Fish and chips",
+      "text": "fish and chips",
+      "photos": 28,
+      "searchablePhotos": 26
+    },
+    {
+      "name": "Bazaar",
+      "text": "bazaar",
+      "photos": 26,
+      "searchablePhotos": 24
+    },
+    {
+      "name": "Delicatessen",
+      "text": "delicatessen",
+      "photos": 26,
+      "searchablePhotos": 24
+    },
+    {
+      "name": "Onion ring",
+      "text": "onion ring",
+      "photos": 26,
+      "searchablePhotos": 25
+    },
+    {
+      "name": "Stew",
+      "text": "stew",
+      "photos": 26,
+      "searchablePhotos": 23
+    },
+    {
+      "name": "Knife",
+      "text": "knife",
+      "photos": 25,
+      "searchablePhotos": 24
+    },
+    {
+      "name": "Bakery",
+      "text": "bakery",
+      "photos": 24,
+      "searchablePhotos": 23
+    },
+    {
+      "name": "Fajita",
+      "text": "fajita",
+      "photos": 24,
+      "searchablePhotos": 22
+    },
+    {
+      "name": "Tea",
+      "text": "tea",
+      "photos": 24,
+      "searchablePhotos": 20
+    },
+    {
+      "name": "Beef",
+      "text": "beef",
+      "photos": 23,
+      "searchablePhotos": 21
+    },
+    {
+      "name": "Onion",
+      "text": "onion",
+      "photos": 23,
+      "searchablePhotos": 22
+    },
+    {
+      "name": "Hot pot",
+      "text": "hot pot",
+      "photos": 22,
+      "searchablePhotos": 20
+    },
+    {
+      "name": "Broccoli",
+      "text": "broccoli",
+      "photos": 21,
+      "searchablePhotos": 19
+    },
+    {
+      "name": "Carrot",
+      "text": "carrot",
+      "photos": 21,
+      "searchablePhotos": 19
+    },
+    {
+      "name": "Potato",
+      "text": "potato",
+      "photos": 21,
+      "searchablePhotos": 21
+    },
+    {
+      "name": "Stir frying",
+      "text": "stir frying",
+      "photos": 21,
+      "searchablePhotos": 18
+    },
+    {
+      "name": "Baguette",
+      "text": "baguette",
+      "photos": 20,
+      "searchablePhotos": 20
+    },
+    {
+      "name": "Sashimi",
+      "text": "sashimi",
+      "photos": 20,
+      "searchablePhotos": 19
+    },
+    {
+      "name": "Cabbage",
+      "text": "cabbage",
+      "photos": 19,
+      "searchablePhotos": 17
+    },
+    {
+      "name": "Bibimbap",
+      "text": "bibimbap",
+      "photos": 18,
+      "searchablePhotos": 18
+    },
+    {
+      "name": "Buffet",
+      "text": "buffet",
+      "photos": 18,
+      "searchablePhotos": 17
+    },
+    {
+      "name": "Hawker",
+      "text": "hawker",
+      "photos": 18,
+      "searchablePhotos": 17
+    },
+    {
+      "name": "Mexican food",
+      "text": "mexican food",
+      "photos": 18,
+      "searchablePhotos": 18
+    },
+    {
+      "name": "Lettuce",
+      "text": "lettuce",
+      "photos": 17,
+      "searchablePhotos": 16
+    },
+    {
+      "name": "Restaurant",
+      "text": "restaurant",
+      "photos": 17,
+      "searchablePhotos": 17
+    },
+    {
+      "name": "Cucumber",
+      "text": "cucumber",
+      "photos": 16,
+      "searchablePhotos": 13
+    },
+    {
+      "name": "Wine glass",
+      "text": "wine glass",
+      "photos": 16,
+      "searchablePhotos": 15
+    },
+    {
+      "name": "Cookie",
+      "text": "cookie",
+      "photos": 15,
+      "searchablePhotos": 13
+    },
+    {
+      "name": "Napkin",
+      "text": "napkin",
+      "photos": 15,
+      "searchablePhotos": 15
+    },
+    {
+      "name": "Wine",
+      "text": "wine",
+      "photos": 15,
+      "searchablePhotos": 14
+    },
+    {
+      "name": "Beer",
+      "text": "beer",
+      "photos": 14,
+      "searchablePhotos": 12
+    },
+    {
+      "name": "Pulled pork",
+      "text": "pulled pork",
+      "photos": 14,
+      "searchablePhotos": 12
+    },
+    {
+      "name": "Tent",
+      "text": "tent",
+      "photos": 14,
+      "searchablePhotos": 14
+    },
+    {
+      "name": "Fast food restaurant",
+      "text": "fast food restaurant",
+      "photos": 13,
+      "searchablePhotos": 13
+    },
+    {
+      "name": "Guacamole",
+      "text": "guacamole",
+      "photos": 13,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Juice",
+      "text": "juice",
+      "photos": 13,
+      "searchablePhotos": 10
+    },
+    {
+      "name": "Chili pepper",
+      "text": "chili pepper",
+      "photos": 12,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Chocolate",
+      "text": "chocolate",
+      "photos": 12,
+      "searchablePhotos": 12
+    },
+    {
+      "name": "Cocktail",
+      "text": "cocktail",
+      "photos": 12,
+      "searchablePhotos": 8
+    },
+    {
+      "name": "Ice cream",
+      "text": "ice cream",
+      "photos": 12,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Mug",
+      "text": "mug",
+      "photos": 12,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Oven",
+      "text": "oven",
+      "photos": 12,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Quesadilla",
+      "text": "quesadilla",
+      "photos": 12,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Spatula",
+      "text": "spatula",
+      "photos": 12,
+      "searchablePhotos": 12
+    },
+    {
+      "name": "Bacon",
+      "text": "bacon",
+      "photos": 11,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Charcoal",
+      "text": "charcoal",
+      "photos": 11,
+      "searchablePhotos": 10
+    },
+    {
+      "name": "Doughnut",
+      "text": "doughnut",
+      "photos": 11,
+      "searchablePhotos": 10
+    },
+    {
+      "name": "Fire",
+      "text": "fire",
+      "photos": 11,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Gyro",
+      "text": "gyro",
+      "photos": 11,
+      "searchablePhotos": 9
+    },
+    {
+      "name": "Kitchen",
+      "text": "kitchen",
+      "photos": 11,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Pancake",
+      "text": "pancake",
+      "photos": 11,
+      "searchablePhotos": 10
+    },
+    {
+      "name": "Vietnamese food",
+      "text": "vietnamese food",
+      "photos": 11,
+      "searchablePhotos": 11
+    },
+    {
+      "name": "Corn",
+      "text": "corn",
+      "photos": 10,
+      "searchablePhotos": 9
+    },
+    {
+      "name": "Falafel",
+      "text": "falafel",
+      "photos": 10,
+      "searchablePhotos": 10
+    },
+    {
+      "name": "Paella",
+      "text": "paella",
+      "photos": 10,
+      "searchablePhotos": 8
+    }
+  ],
+  "droppedLabels": [
+    {
+      "name": "Baked goods",
+      "reason": "on more than 400 photos (619)"
+    },
+    {
+      "name": "Soup",
+      "reason": "on more than 400 photos (404)"
+    },
+    {
+      "name": "Spaghetti",
+      "reason": "shares 170 photos with Pasta"
+    },
+    {
+      "name": "Chow mein",
+      "reason": "shares 113 photos with Pasta"
+    },
+    {
+      "name": "Fried noodles",
+      "reason": "shares 102 photos with Pasta"
+    },
+    {
+      "name": "Deep frying",
+      "reason": "shares 159 photos with Fried food"
+    },
+    {
+      "name": "Barbecue",
+      "reason": "shares 87 photos with Cooking"
+    },
+    {
+      "name": "Fried rice",
+      "reason": "shares 127 photos with Rice"
+    },
+    {
+      "name": "Kebab",
+      "reason": "shares 89 photos with Skewer"
+    },
+    {
+      "name": "Sushi",
+      "reason": "shares 87 photos with Asian food"
+    },
+    {
+      "name": "Outdoor grill",
+      "reason": "shares 81 photos with Barbecue grill"
+    },
+    {
+      "name": "Satay",
+      "reason": "shares 62 photos with Skewer"
+    },
+    {
+      "name": "Tortilla",
+      "reason": "shares 56 photos with Flatbread"
+    },
+    {
+      "name": "Marketplace",
+      "reason": "shares 45 photos with Market"
+    },
+    {
+      "name": "Tandoori chicken",
+      "reason": "shares 21 photos with Barbecue chicken"
+    },
+    {
+      "name": "Grocery store",
+      "reason": "shares 19 photos with Convenience store"
+    },
+    {
+      "name": "Supermarket",
+      "reason": "shares 15 photos with Convenience store"
+    },
+    {
+      "name": "Coffee (drink)",
+      "reason": "shares 13 photos with Tea"
+    }
+  ],
+  "paraphraseOverlap": {
+    "0.00": 105,
+    "0.17": 28,
+    "0.20": 64,
+    "0.25": 35,
+    "0.29": 1,
+    "0.33": 13,
+    "0.40": 44,
+    "0.50": 10
+  }
+}
