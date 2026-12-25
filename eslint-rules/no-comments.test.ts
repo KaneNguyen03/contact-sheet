@@ -1,4 +1,5 @@
 import { ESLint } from "eslint";
+import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -385,6 +386,16 @@ describe("local/no-comments", firstLintLoadsTypeScript, () => {
       "src/worker-configuration.d.ts",
       "// narration\nexport declare const total: number;\n",
     ],
+    [
+      "a Datatracker link that is not an RFC",
+      "worker/probe.ts",
+      "// see https://datatracker.ietf.org/person/someone\nexport const total = 1;\n",
+    ],
+    [
+      "an RFC Editor link that is not an RFC",
+      "worker/probe.ts",
+      "// see https://www.rfc-editor.org/about/\nexport const total = 1;\n",
+    ],
   ])("refuses %s", async (_, filePath, code) => {
     expect(await refusedLines(filePath, code)).toEqual([1]);
   });
@@ -437,6 +448,11 @@ describe("local/no-comments", firstLintLoadsTypeScript, () => {
       "an RFC link",
       "worker/probe.ts",
       '// Reserved domains: https://www.rfc-editor.org/rfc/rfc2606\nexport const domain = "example.com";\n',
+    ],
+    [
+      "a Datatracker RFC link to a section",
+      "worker/probe.ts",
+      '// Reserved domains: https://datatracker.ietf.org/doc/html/rfc2606#section-3\nexport const domain = "example.com";\n',
     ],
     [
       "an issue in this repository",
@@ -605,14 +621,26 @@ describe("the main ESLint pass", firstLintLoadsTypeScript, () => {
 });
 
 describe("the ESLint configuration", firstLintLoadsTypeScript, () => {
+  const sourceExtensions = [
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".ts",
+    ".mts",
+    ".cts",
+    ".tsx",
+  ];
+
   it("lints every source file outside the build output, the Wrangler folder and the generated Worker types", async () => {
     const root = ts.sys.getCurrentDirectory();
     const sourceFiles = ts.sys
-      .readDirectory(
-        root,
-        [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"],
-        ["node_modules", "dist", ".wrangler", "worker-configuration.d.ts"],
-      )
+      .readDirectory(root, sourceExtensions, [
+        "node_modules",
+        "dist",
+        ".wrangler",
+        "worker-configuration.d.ts",
+      ])
       .map((file) => file.slice(root.length + 1));
     const ignored: string[] = [];
     for (const file of sourceFiles) {
@@ -622,6 +650,27 @@ describe("the ESLint configuration", firstLintLoadsTypeScript, () => {
     }
 
     expect(sourceFiles).toContain("worker/index.ts");
+    expect(ignored).toEqual([]);
+  });
+
+  it("finds no tracked source file under a path ESLint ignores, except the generated Worker types", async () => {
+    const tracked = execFileSync("git", ["ls-files", "-z"], {
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter((file) => file !== "");
+    const ignored: string[] = [];
+    for (const file of tracked) {
+      if (
+        file !== "worker-configuration.d.ts" &&
+        sourceExtensions.some((extension) => file.endsWith(extension)) &&
+        (await noCommentsPass.isPathIgnored(file))
+      ) {
+        ignored.push(file);
+      }
+    }
+
+    expect(tracked).toContain("worker/index.ts");
     expect(ignored).toEqual([]);
   });
 });

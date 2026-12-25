@@ -14,8 +14,6 @@ const documentationHosts = new Set([
   "typescript-eslint.io",
   "www.typescriptlang.org",
   "prettier.io",
-  "www.rfc-editor.org",
-  "datatracker.ietf.org",
 ]);
 
 const spdxIdentifiers = ["MIT", "Apache-2.0"];
@@ -24,6 +22,8 @@ const copyrightHolders = ["Kane Nguyen"];
 const linkOnHost = /^https:\/\/([a-z0-9.-]+)\/\S+$/;
 const linkToThisRepository =
   /^https:\/\/github\.com\/KaneNguyen03\/contact-sheet\/(?:issues|pull)\/\d+(?:#(?:issuecomment|pullrequestreview)-\d+)?$/;
+const linkToAnRfc =
+  /^https:\/\/(?:www\.rfc-editor\.org\/rfc\/rfc|datatracker\.ietf\.org\/doc\/html\/rfc)\d+(?:#section-\d+(?:\.\d+)*)?$/;
 const copyrightLine = /^Copyright (?:\(c\) )?\d{4}(?:-\d{4})? (.+)$/;
 const licenceStart = /^(?:SPDX-License-Identifier|Copyright)/;
 const toolDirective =
@@ -106,6 +106,7 @@ const hasKeptLink = (comment: Comment) =>
     .some(
       (token) =>
         linkToThisRepository.test(token) ||
+        linkToAnRfc.test(token) ||
         documentationHosts.has(linkOnHost.exec(token)?.[1] ?? ""),
     );
 
