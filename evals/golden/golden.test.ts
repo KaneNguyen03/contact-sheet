@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import type { ManifestRow } from "../../ingest/manifest.ts";
 import { ccBy20 } from "../../ingest/theme.ts";
-import { buildGolden, type GoldenRules } from "./build.ts";
+import { buildGolden, handCheckedFile, type GoldenRules } from "./build.ts";
+import type { HandCheckedQuery } from "./hand.ts";
+import { splitOf } from "./seeded.ts";
 import { chooseHoldOut } from "./images.ts";
 import { labelQueries, labelText, queryLabels } from "./labels.ts";
 import {
@@ -365,6 +367,38 @@ describe("hold-out and build", () => {
         "held-out-photos.txt"
       ],
     ).not.toEqual(first["held-out-photos.txt"]);
+  });
+
+  test("writes the hand-checked queries with their part only when there are any, and refuses a query photo that is not held out", () => {
+    const inputs = inputsFor("seed");
+    const { files } = buildGolden(inputs, rules);
+    const heldOut = (files["held-out-photos.txt"] ?? "").split("\n");
+    const searchable = corpus.find(
+      (row) => !heldOut.includes(row.imageId),
+    )?.imageId;
+    const hand = (queryImageId: string): HandCheckedQuery => ({
+      id: "hand:like-this",
+      type: "hand",
+      queryImageId,
+      pool: [searchable ?? ""],
+      relevant: { [searchable ?? ""]: 0 },
+    });
+
+    expect(files[handCheckedFile]).toBeUndefined();
+    const built = buildGolden(
+      { ...inputs, handChecked: [hand(heldOut[0] ?? "")] },
+      rules,
+    ).files;
+    expect(parseJsonLines(built[handCheckedFile] ?? "")).toEqual([
+      {
+        ...hand(heldOut[0] ?? ""),
+        split: splitOf("seed", "hand:like-this", rules.tuneShare),
+      },
+    ]);
+    expect(built["label-queries.jsonl"]).toBe(files["label-queries.jsonl"]);
+    expect(() =>
+      buildGolden({ ...inputs, handChecked: [hand(searchable ?? "")] }, rules),
+    ).toThrowError(/hand:like-this: query photo \w+ is not held out/);
   });
 });
 

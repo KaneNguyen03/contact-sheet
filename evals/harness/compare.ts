@@ -1,5 +1,5 @@
 import { bootstrap, type Estimate } from "./bootstrap.ts";
-import { rounded, type RetrievalResults } from "./harness.ts";
+import { isHandGroup, rounded, type RetrievalResults } from "./harness.ts";
 import { metricNames, type MetricName } from "./metrics.ts";
 
 /** The drop that fails a comparison: `metric` of `group` (or `macro`) more than `maxDrop` points lower. */
@@ -134,16 +134,21 @@ export function compareResults(
       ),
     ),
   );
-  const compared = [...means.keys()];
+  const macroGroups = [...means.keys()].filter((group) => !isHandGroup(group));
   const sameMacro = [committed, candidate].every(
-    (results) => results.macro.groups.join() === compared.join(),
+    (results) => results.macro.groups.join() === macroGroups.join(),
   );
-  if (sameMacro && drawn.macro) {
+  const macro = bootstrap(
+    new Map(macroGroups.map((group) => [group, differences.get(group) ?? []])),
+    `${committed.seed}:compare:${committed.split}`,
+    committed.bootstrap,
+  ).macro;
+  if (sameMacro && macro) {
     const average = (side: "committed" | "candidate", metric: number) =>
-      [...means.values()].reduce(
-        (sum, mean) => sum + (mean[side][metric] ?? 0),
+      macroGroups.reduce(
+        (sum, group) => sum + (means.get(group)?.[side][metric] ?? 0),
         0,
-      ) / means.size;
+      ) / macroGroups.length;
     metricNames.forEach((_, metric) =>
       rows.push(
         row(
@@ -151,7 +156,7 @@ export function compareResults(
           metric,
           average("committed", metric),
           average("candidate", metric),
-          drawn.macro?.[metric],
+          macro[metric],
         ),
       ),
     );

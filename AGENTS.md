@@ -25,6 +25,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `ingest/`: the offline dataset ingestion script (`npm run ingest`).
 - `evals/golden/`: the golden dataset builder (`npm run golden`), its written inputs (`authored/`) and the files it builds (`data/`).
 - `evals/harness/`: the eval harness, metrics, baselines and RAG checks (`npm run evals`); `evals/results/`: the committed results files.
+- `evals/hand/`: the hand-checked set's pooling, labelling page and ingest (`npm run evals -- pool`, `npm run evals -- ingest`).
 - `docs/`: all documentation.
 
 ## Rules for every pull request

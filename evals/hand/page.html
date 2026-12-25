@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact Sheet labelling</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --paper: #f7f5f0;
+        --sheet: #ffffff;
+        --ink: #1c1b19;
+        --muted: #5f5b53;
+        --rule: #d6d1c6;
+        --focus: #c2261c;
+        --no: #6b6760;
+        --yes: #1f5fa8;
+        --exact: #1d7a3e;
+        --skip: #9a6a00;
+        --gap: 16px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #171614;
+          --sheet: #22201d;
+          --ink: #f1eee8;
+          --muted: #b3ada2;
+          --rule: #3d3a35;
+          --focus: #ff6b5e;
+          --no: #a29d94;
+          --yes: #79aef0;
+          --exact: #6fcf8f;
+          --skip: #e0b04a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.45 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 0 var(--gap) 96px;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        min-height: 44px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        background: var(--sheet);
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+      .help {
+        margin: var(--gap) 0;
+        padding: 8px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        background: var(--sheet);
+      }
+      .help summary {
+        font-weight: 600;
+        cursor: pointer;
+        min-height: 32px;
+      }
+      .help ol {
+        margin: 8px 0 4px;
+        padding-left: 1.4em;
+      }
+      .warning {
+        padding: 8px 12px;
+        border: 2px solid var(--focus);
+        border-radius: 8px;
+      }
+      .sticky {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin: 0 calc(-1 * var(--gap));
+        padding: 8px var(--gap);
+        background: var(--paper);
+        border-bottom: 1px solid var(--rule);
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .status strong {
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+      }
+      #download {
+        background: var(--ink);
+        color: var(--paper);
+        border-color: var(--ink);
+        font-weight: 600;
+        font-size: 15px;
+        padding: 6px 10px;
+        flex: none;
+      }
+      progress {
+        width: 100%;
+        height: 6px;
+        margin-top: 6px;
+        accent-color: var(--exact);
+      }
+      .query {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        margin-top: 8px;
+      }
+      #query-photo {
+        width: 96px;
+        height: 96px;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid var(--rule);
+        cursor: zoom-in;
+        flex: none;
+      }
+      #query-photo.large {
+        width: min(480px, 60vw);
+        height: auto;
+        object-fit: contain;
+        cursor: zoom-out;
+      }
+      .kind {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.25;
+      }
+      .guideline {
+        margin: 4px 0 0;
+        color: var(--ink);
+      }
+      .query-left {
+        margin: 4px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      nav {
+        display: flex;
+        gap: 8px;
+        margin: var(--gap) 0;
+      }
+      nav select {
+        flex: 1;
+        min-width: 0;
+      }
+      .photos {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: var(--gap);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+        align-items: start;
+      }
+      .card {
+        background: var(--sheet);
+        border: 2px solid var(--rule);
+        border-radius: 8px;
+        padding: 8px;
+        scroll-margin-top: var(--sticky-height, 220px);
+        scroll-margin-bottom: 16px;
+      }
+      .card.current {
+        border-color: var(--focus);
+        box-shadow: 0 0 0 2px var(--focus);
+      }
+      .card:focus {
+        outline: none;
+      }
+      .card img {
+        display: block;
+        width: 100%;
+        height: auto;
+        max-height: 70vh;
+        object-fit: contain;
+        background: var(--paper);
+        border-radius: 4px;
+      }
+      .card[data-mark="0"] img,
+      .card[data-mark="skip"] img {
+        opacity: 0.55;
+      }
+      .choices {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .choices button {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 6px 4px;
+        font-size: 13px;
+        line-height: 1.2;
+      }
+      .choices kbd {
+        font:
+          600 18px/1 ui-monospace,
+          "SFMono-Regular",
+          Menlo,
+          monospace;
+      }
+      .choices button[aria-pressed="true"] {
+        color: var(--sheet);
+        font-weight: 600;
+      }
+      .choices button[data-mark="0"][aria-pressed="true"] {
+        background: var(--no);
+        border-color: var(--no);
+      }
+      .choices button[data-mark="1"][aria-pressed="true"] {
+        background: var(--yes);
+        border-color: var(--yes);
+      }
+      .choices button[data-mark="2"][aria-pressed="true"] {
+        background: var(--exact);
+        border-color: var(--exact);
+      }
+      .choices button[data-mark="skip"][aria-pressed="true"] {
+        background: var(--skip);
+        border-color: var(--skip);
+      }
+      .end {
+        margin: var(--gap) 0;
+        text-align: center;
+      }
+      .saved {
+        margin: 6px 0 0;
+        font-size: 14px;
+      }
+      .saved button {
+        min-height: 32px;
+        padding: 2px 8px;
+        font-size: 14px;
+      }
+      .fallback textarea {
+        scroll-margin-top: var(--sticky-height, 240px);
+        width: 100%;
+        font:
+          13px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+      }
+      #next-end.ready {
+        background: var(--exact);
+        border-color: var(--exact);
+        color: var(--sheet);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <details id="help" class="help" open lang="vi">
+        <summary>Hướng dẫn chấm: đọc một lần trước khi bắt đầu</summary>
+        <ol>
+          <li>
+            Mỗi truy vấn có một dòng hướng dẫn ngay dưới nó; chỉ dòng đó quyết
+            định ảnh nào đúng.
+          </li>
+          <li>
+            Chấm từng ảnh: 0 = không liên quan, 1 = liên quan, 2 = đúng thứ anh
+            muốn.
+          </li>
+          <li>
+            Có đúng thứ được hỏi nhưng nhỏ, bị che hoặc không phải chủ thể chính
+            thì chấm 1; ảnh anh muốn thấy đầu tiên thì chấm 2.
+          </li>
+          <li>
+            Không chắc thì bấm “Unsure, skip” (phím S): ảnh để trống, không bị
+            tính là 0.
+          </li>
+          <li>
+            Thứ tự ảnh đã được xáo trộn và không nói gì về chất lượng; mỗi ảnh
+            chỉ cần vài giây.
+          </li>
+          <li>
+            Bàn phím: 0, 1, 2 hoặc S rồi tự sang ảnh sau; phím mũi tên đổi ảnh;
+            N, P đổi truy vấn.
+          </li>
+          <li>
+            Điện thoại: chạm nút dưới mỗi ảnh; chạm ảnh truy vấn để phóng to.
+          </li>
+          <li>
+            Tiến độ tự lưu trong trình duyệt này, kể cả khi đóng trang, nhưng
+            mất hết khi đóng cửa sổ ẩn danh; dòng trên cùng đếm số lựa chọn chưa
+            tải về.
+          </li>
+          <li>
+            Xong hoặc tạm nghỉ: bấm “Download labels” và gửi tệp JSON đó; chỉ
+            tệp đó được nhập vào kho.
+          </li>
+        </ol>
+      </details>
+      <p id="storage-warning" class="warning" role="alert" hidden>
+        This browser does not keep progress: download the labels before you
+        close the page.
+      </p>
+      <section id="query" class="sticky" aria-label="Query">
+        <div class="status">
+          <strong id="left" aria-live="polite"></strong>
+          <button id="download" type="button">Download labels</button>
+        </div>
+        <p id="saved" class="saved" role="status" hidden>
+          <span id="saved-name"></span>
+          <button id="show-text" type="button">No file? Copy it as text</button>
+        </p>
+        <progress id="progress" max="1" value="0"></progress>
+        <div class="query">
+          <img id="query-photo" alt="Query photo" hidden />
+          <div>
+            <p id="kind" class="kind"></p>
+            <h1 id="query-text"></h1>
+            <p id="guideline" class="guideline"></p>
+            <p id="query-left" class="query-left"></p>
+          </div>
+        </div>
+      </section>
+      <section id="fallback" class="fallback" hidden>
+        <p>
+          Copy all of this text into a file named as above, and send that file
+          as the labels.
+        </p>
+        <textarea
+          id="fallback-text"
+          rows="8"
+          readonly
+          aria-label="Labels as text"
+        ></textarea>
+      </section>
+      <nav aria-label="Queries">
+        <button id="previous" type="button">Previous</button>
+        <select id="jump" aria-label="Go to query"></select>
+        <button id="next" type="button">Next</button>
+      </nav>
+      <ol id="photos" class="photos"></ol>
+      <p class="end">
+        <button id="next-end" type="button">Next query</button>
+      </p>
+    </main>
+    <script id="page-data" type="application/json">
+      __PAGE_DATA__
+    </script>
+    <script type="module">
+      __PAGE_SCRIPT__;
+    </script>
+  </body>
+</html>

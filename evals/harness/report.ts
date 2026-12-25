@@ -191,6 +191,32 @@ function ragTable(rag: readonly RagResults[]): string {
   );
 }
 
+function judgedTable(retrieval: readonly RetrievalResults[]): string[] {
+  const rows = retrieval.flatMap((result) =>
+    Object.entries(result.groups).flatMap(([name, group]) => {
+      if (!group.judged) return [];
+      const { results, judged } = group.judged;
+      return [
+        [
+          result.method,
+          partTitles[result.split],
+          capitalised(name),
+          `${judged} of ${results}${results === 0 ? "" : ` (${points(judged / results)}%)`}`,
+          judged === results
+            ? "fully judged"
+            : `under-measured (${results - judged} unjudged)`,
+        ],
+      ];
+    }),
+  );
+  if (rows.length === 0) return [];
+  return [
+    "## Hand-checked set: judged share of the first ten results",
+    "A photo the owner never judged earns nothing, like a photo judged not relevant, so a method whose first ten hold unjudged photos is under-measured on the hand-checked groups. A method that was not in the pool is scored unfairly until the set is pooled again (see [hand-checked.md](hand-checked.md)). These groups are not in the macro average.",
+    table(["Method", "Part", "Type", "Judged", "Reading"], rows),
+  ];
+}
+
 /** The Markdown page of every committed result, written to docs/evals/results.md. */
 export function resultsMarkdown(
   golden: Golden,
@@ -211,6 +237,7 @@ export function resultsMarkdown(
     "Written by `npm run evals` from the files in `evals/results/`; do not edit it by hand. [harness.md](harness.md) says how each number is computed and how to read it.",
     `Golden build \`${golden.sha256.slice(0, 12)}\`, seed \`${first?.seed ?? ""}\`, ${first?.bootstrap.replicates ?? 0} bootstrap replicates. Every value is in points out of 100: the mean, then its ${Math.round((first?.bootstrap.confidence ?? 0) * 100)}% bootstrap interval in brackets. Queries counts the queries of that type in the part, Scored those with a relevant photo, and Defects the results in the first ten positions that cannot be relevant (a repeated photo, an identifier outside the corpus, a held-out photo); a type the method takes no input for shows no count.`,
     ...sections,
+    ...judgedTable(retrieval),
     "## Random baseline: expected and measured, label queries",
     "The expected value of each metric is computed from first principles in `expectedRandomScores` (`evals/harness/baselines.ts`); the measured value is the committed run.",
     randomCheck(golden, retrieval),

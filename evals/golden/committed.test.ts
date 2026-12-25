@@ -3,7 +3,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { parseJsonLines, type ManifestRow } from "../../ingest/manifest.ts";
-import { buildGolden, defaultRules, goldenFiles, goldenSeed } from "./build.ts";
+import {
+  buildGolden,
+  defaultRules,
+  goldenFiles,
+  goldenSeed,
+  handCheckedFile,
+} from "./build.ts";
+import type { HandCheckedQuery } from "./hand.ts";
 import { countsFromFiles, countsTables } from "./counts.ts";
 import { proportionalCounts } from "./seeded.ts";
 import type { AuthoredParaphrase } from "./paraphrases.ts";
@@ -55,18 +62,28 @@ const plannedQueries = planned.label + planned.paraphrase + planned.image;
 const plannedRag =
   planned.ragAnswerable + planned.ragUnanswerable + planned.ragInjection;
 
-test("rebuilding from the committed manifest, authored files and seed gives the committed files byte for byte", () => {
+test("rebuilding from the committed manifest, authored files and seed gives the committed files byte for byte", async () => {
   const rebuilt = buildGolden({
     manifest,
     vocabulary,
     paraphrases,
     rag: authoredRag,
+    handChecked: parseJsonLines<HandCheckedQuery>(
+      await read("authored/hand-checked.jsonl"),
+    ),
     seed: build.seed,
   }).files;
 
-  expect(Object.keys(rebuilt).sort()).toEqual([...goldenFiles].sort());
+  expect(
+    Object.keys(rebuilt)
+      .filter((name) => name !== handCheckedFile)
+      .sort(),
+  ).toEqual([...goldenFiles].sort());
   for (const name of goldenFiles) expect(rebuilt[name]).toBe(files[name]);
-}, 30_000);
+  expect(rebuilt[handCheckedFile] ?? "").toBe(
+    await read(`data/${handCheckedFile}`),
+  );
+}, 60_000);
 
 test("the committed files were built with the builder's seed", () => {
   expect(build.seed).toBe(goldenSeed);
