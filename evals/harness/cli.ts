@@ -11,7 +11,11 @@ import {
   type HandCheckedQuery,
 } from "../golden/hand.ts";
 import type { SplitName } from "../golden/queries.ts";
-import { handCheckedJsonl, ingestLabels } from "../hand/ingest.ts";
+import {
+  GradeConflicts,
+  handCheckedJsonl,
+  ingestLabels,
+} from "../hand/ingest.ts";
 import { labellingHtml, pageData } from "../hand/labelling.ts";
 import { poolQueries } from "../hand/pool.ts";
 import { compareResults, defaultRule } from "./compare.ts";
@@ -46,9 +50,10 @@ Commands:
             pool the first ten results of every registered method for each
             hand-checked query and write the labelling page, index.html, to
             --out (outside the repository); photos already judged are left out
-  ingest <labels.json>
+  ingest <labels.json> [--overwrite]
             merge a labels file downloaded from the page into
-            evals/golden/authored/hand-checked.jsonl`;
+            evals/golden/authored/hand-checked.jsonl; refuses a file whose
+            grades differ from stored ones unless --overwrite takes the file's`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -58,6 +63,7 @@ const { positionals, values } = parseArgs({
     "max-drop": { type: "string", default: String(defaultRule.maxDrop) },
     data: { type: "string" },
     out: { type: "string" },
+    overwrite: { type: "boolean", default: false },
   },
 });
 const [command = "run", ...paths] = positionals;
@@ -235,20 +241,48 @@ async function ingest() {
     console.error(usage);
     process.exit(2);
   }
+  const file = await readFile(labelsPath, "utf8")
+    .then((text) => JSON.parse(text) as unknown)
+    .catch(() => {
+      throw new GoldenProblems([
+        `${labelsPath}: not a labels file (missing, empty or not JSON)`,
+      ]);
+    });
   const { golden, authored, judged } = await handInputs();
-  const queries = ingestLabels(
-    JSON.parse(await readFile(labelsPath, "utf8")),
+  const pools = await poolQueries(
+    authored,
+    golden,
+    registeredMethods,
+    judged,
+  ).then(
+    (pooled) =>
+      new Map(pooled.map((item) => [item.query.id, new Set(item.pool)])),
+    () => undefined,
+  );
+  const ingested = ingestLabels(
+    file,
     authored,
     judged,
     {
       searchable: new Set(golden.corpus.map((photo) => photo.imageId)),
       heldOut: golden.heldOut,
     },
+    { overwrite: values.overwrite, pools },
   );
-  await writeFile(handCheckedPath, handCheckedJsonl(queries));
-  const grades = queries.flatMap((query) => Object.values(query.relevant));
+  await writeFile(handCheckedPath, handCheckedJsonl(ingested.queries));
+  const grades = ingested.queries.flatMap((query) =>
+    Object.values(query.relevant),
+  );
   console.log(
-    `${queries.length} queries, ${grades.length} photos judged (${grades.filter((grade) => grade > 0).length} relevant) in evals/golden/authored/hand-checked.jsonl; next: npm run golden -- build, then npm run evals`,
+    [
+      `page ${ingested.page}: ${ingested.added} new grades${ingested.replaced > 0 ? `, ${ingested.replaced} stored grades replaced (--overwrite)` : ""}.`,
+      ...(ingested.outsidePool > 0
+        ? [
+            `${ingested.outsidePool} photos on that page are not in today's pool (the page came from another pool); their grades are kept.`,
+          ]
+        : []),
+      `${ingested.queries.length} queries, ${grades.length} photos judged (${grades.filter((grade) => grade > 0).length} relevant) in evals/golden/authored/hand-checked.jsonl; next: npm run golden -- build, then npm run evals`,
+    ].join("\n"),
   );
 }
 
@@ -274,5 +308,10 @@ try {
   if (!(error instanceof GoldenProblems)) throw error;
   for (const problem of error.problems) console.error(problem);
   console.error(`${error.problems.length} problems; nothing was written`);
+  if (error instanceof GradeConflicts) {
+    console.error(
+      "These grades differ from the ones stored. To take this file's grades instead, run the same ingest with --overwrite.",
+    );
+  }
   process.exitCode = 1;
 }

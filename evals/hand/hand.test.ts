@@ -36,7 +36,7 @@ import {
 import type { MethodFactory, SearchMethod } from "../harness/method.ts";
 import { registeredMethods } from "../harness/methods.ts";
 import { resultsMarkdown } from "../harness/report.ts";
-import { handCheckedJsonl, ingestLabels } from "./ingest.ts";
+import { GradeConflicts, handCheckedJsonl, ingestLabels } from "./ingest.ts";
 import { labellingHtml, thumbnail, thumbnailSide } from "./labelling.ts";
 import { labelsFile, type Marks, type PageData } from "./labels.ts";
 import { poolQueries, poolSeed, type PooledQuery } from "./pool.ts";
@@ -160,7 +160,7 @@ describe("pooling", () => {
       authored,
       [],
       photos,
-    );
+    ).queries;
     const secondRound = await pooledOf([first, second], judged);
     const noodles = secondRound.get("hand:noodles");
     expect(noodles?.pool).toEqual([...range(10, 19), ...range(30, 38)]);
@@ -174,10 +174,26 @@ describe("pooling", () => {
       authored,
       judged,
       photos,
-    );
+    ).queries;
     const mergedNoodles = merged.find((query) => query.id === "hand:noodles");
     expect(mergedNoodles?.relevant).toEqual({ p10: 2, p11: 0, p34: 1 });
     expect(mergedNoodles?.pool).toEqual(noodles?.pool);
+  });
+
+  test("a re-pool keeps photos pooled earlier that no method returns any more", async () => {
+    const judged: HandCheckedQuery[] = [
+      {
+        id: "hand:noodles",
+        type: "hand",
+        text: "noodles",
+        pool: ["p25", "p39"],
+        relevant: { p39: 1 },
+      },
+    ];
+    const noodles = (await pooledOf([first], judged)).get("hand:noodles");
+    expect(noodles?.pool).toEqual([...range(10, 19), "p25", "p39"]);
+    expect(noodles?.toJudge).toContain("p25");
+    expect(noodles?.toJudge).not.toContain("p39");
   });
 
   test("refuses to pool a query whose text changed after it was judged", async () => {
@@ -225,7 +241,13 @@ const downloaded = () => JSON.parse(JSON.stringify(labelsFile(page, marks)));
 
 describe("ingest", () => {
   test("the page's downloaded file round-trips: every shown photo joins the pool, graded ones keep their grade, skipped and untouched ones stay unjudged", () => {
-    const queries = ingestLabels(downloaded(), authored, [], photos);
+    const {
+      queries,
+      page: key,
+      added,
+    } = ingestLabels(downloaded(), authored, [], photos);
+    expect(key).toBe("test-page");
+    expect(added).toBe(3);
     expect(queries).toEqual([
       {
         id: "hand:noodles",
@@ -303,7 +325,101 @@ describe("ingest", () => {
       refused((file) => {
         file.queries[0].text = "rice";
       }),
-    ).toMatch(/hand:noodles: its text or query photo changed/);
+    ).toMatch(
+      /^hand:noodles: the query in hand-queries.jsonl changed after this page was made/,
+    );
+  });
+
+  test("the same file twice changes nothing; a file that would change a stored grade is refused with query, photo, stored and new grade, unless overwrite takes the file's grade; a skip never undoes a stored grade", () => {
+    const judged = ingestLabels(downloaded(), authored, [], photos).queries;
+    const again = ingestLabels(downloaded(), authored, judged, photos);
+    expect(again.queries).toEqual(judged);
+    expect(again.added).toBe(0);
+
+    const changed = downloaded();
+    changed.queries[0].grades.p10 = 0;
+    changed.queries[1].grades.p15 = 2;
+    let refusal: unknown;
+    try {
+      ingestLabels(changed, authored, judged, photos);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(GradeConflicts);
+    expect((refusal as GradeConflicts).problems).toEqual([
+      "hand:noodles p10: stored grade 2, this file 0",
+      "hand:photo p15: stored grade 1, this file 2",
+    ]);
+
+    const taken = ingestLabels(changed, authored, judged, photos, {
+      overwrite: true,
+    });
+    expect(taken.replaced).toBe(2);
+    expect(taken.queries[0]?.relevant).toEqual({ p10: 0, p11: 0 });
+
+    const older = downloaded();
+    delete older.queries[0].grades.p10;
+    expect(
+      ingestLabels(older, authored, judged, photos).queries[0]?.relevant,
+    ).toEqual({ p10: 2, p11: 0 });
+  });
+
+  test("refuses a query that appears twice in one file", () => {
+    expect(
+      refused((file) => {
+        file.queries.push({ ...file.queries[0], grades: { p10: 0 } });
+      }),
+    ).toMatch(/^hand:noodles: appears more than once in the file$/m);
+  });
+
+  test("names every edited query in one refusal and says how to recover", () => {
+    const file = downloaded();
+    file.queries[0].text = "rice";
+    file.queries[1].queryImageId = "h2";
+    let problems: readonly string[] = [];
+    try {
+      ingestLabels(file, authored, [], photos);
+    } catch (error) {
+      problems = (error as GoldenProblems).problems;
+    }
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(
+      /^hand:noodles, hand:photo: the query in hand-queries.jsonl changed after this page was made.*put the old line back.*run pool, which keeps every judgement of the unchanged queries/,
+    );
+  });
+
+  test("accepts a file from another pool, matching photos by query and identifier, and counts the photos it shows that today's pool does not hold", () => {
+    const pools = new Map([
+      ["hand:noodles", new Set(["p10", "p11"])],
+      ["hand:photo", new Set(["p14", "p15"])],
+    ]);
+    const ingested = ingestLabels(downloaded(), authored, [], photos, {
+      pools,
+    });
+    expect(ingested.outsidePool).toBe(2);
+    expect(ingested.queries[0]?.relevant).toEqual({ p10: 2, p11: 0 });
+  });
+
+  test("refuses a file with no page key, and a grade of a photo outside the pool in a stored file", () => {
+    expect(
+      refused((file) => {
+        delete file.page;
+      }),
+    ).toBe("the file names no page");
+    expect(
+      handCheckedProblems(
+        [
+          {
+            id: "hand:noodles",
+            type: "hand",
+            text: "noodles",
+            pool: ["p10"],
+            relevant: { p10: 1, p11: 2 },
+          },
+        ],
+        photos,
+      ),
+    ).toEqual(["hand:noodles: graded photo p11 is not in the pool"]);
   });
 
   test("refuses a query photo that is not held out", () => {
@@ -328,7 +444,7 @@ describe("the harness and the hand-checked file", () => {
   test("unjudged differs from grade 0: both earn nothing, but only grade 0 counts as judged", async () => {
     const golden: Golden = {
       ...fixture,
-      queries: ingestLabels(downloaded(), authored, [], photos).map(
+      queries: ingestLabels(downloaded(), authored, [], photos).queries.map(
         (query) => ({ ...query, split: "test" as const }),
       ),
     };
