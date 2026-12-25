@@ -206,22 +206,53 @@ Each change was made on this branch, the named tests ran, and the change was rev
 | `eslint.no-comments.config.js` drops `noInlineConfig: true`                                 | 9 fail: the seven "refuses … and still reports the comment after it", "refuses a blanket disable even when it carries an allowed link" and "fails a real lint error under a blanket disable with a link, through both passes" |
 | `typeScriptPragma` drops the `i` flag                                                       | 3 fail: `@TS-NOCHECK`, `@Ts-Ignore` and `@TS-EXPECT-ERROR`                                                                                                                                                                    |
 
+## Review round: tracked files under ignored paths
+
+The [review of `873290b`](https://github.com/KaneNguyen03/contact-sheet/pull/8#pullrequestreview-6509898530) found that the root `dist/` and `.wrangler/` are the same route as G15: ESLint ignores them, `tsc` reads a file there once a source file imports it, and the coverage test skipped them. The fix (`79c0cb6`) adds a second coverage test. It asks git for the tracked files (`git ls-files -z`) and fails on any source file that the no-comments pass ignores, other than `worker-configuration.d.ts`. It asks ESLint which paths it ignores, so a new ignore in `eslint.config.js` and ESLint's own `node_modules/` default are covered without editing the test.
+
+Each row was planted as two files, staged with `git add -f` and not committed: the hidden file with `// @ts-nocheck` above `hidden: number = "not a number"`, and an entry file that re-exports it. Both were unstaged and deleted after each run, and `git status` checked clean. Without the pragma, `tsc -b` exits 2 with `TS2322` in the hidden file in both rows.
+
+| Row | Planted, staged                                               | `873290b`: lint / types / test | `79c0cb6`: lint / types / test        |
+| --- | ------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
+| G16 | `dist/hidden.ts`, imported from `src/hidden-entry.ts`         | 0 / 0 / 0 (`Tests 319 passed`) | 0 / 0 / 1 (`+ "dist/hidden.ts"`)      |
+| G17 | `.wrangler/hidden.ts`, imported from `worker/hidden-entry.ts` | 0 / 0 / 0 (`Tests 319 passed`) | 0 / 0 / 1 (`+ ".wrangler/hidden.ts"`) |
+
+On `79c0cb6`, `npm test` fails with `Tests 1 failed | 322 passed (323)`, the failing test being "finds no tracked source file under a path ESLint ignores, except the generated Worker types". A staged `src/node_modules/hidden.ts` (G15) now fails both coverage tests.
+
+The new test, checked by mutation (each reverted):
+
+| Mutation                                                               | Result                                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GIT_DIR=/nonexistent-git-dir`                                         | fails: `Error: Command failed: git ls-files -z`, `fatal: not a git repository`  |
+| `GIT_INDEX_FILE=/nonexistent-index` (git answers with no files)        | fails: `expected [] to include 'worker/index.ts'`                               |
+| `"ingest/"` added to the ignores of `eslint.config.js`, test unchanged | both coverage tests fail, listing `ingest/cli.ts`, `ingest/csv.ts` and the rest |
+
+The review's notes, also fixed in `79c0cb6`:
+
+- N2: a plain comment with any path on `www.rfc-editor.org` or `datatracker.ietf.org` was kept. Only an RFC document link counts now, as on `main`: `/rfc/rfc<n>` or `/doc/html/rfc<n>`, with at most a `#section-<n>` fragment. The review's two forms are refused in tests that failed on `873290b`: `Tests 2 failed | 121 passed (123)`, "refuses a Datatracker link that is not an RFC" and "refuses an RFC Editor link that is not an RFC". A kept case covers `https://datatracker.ietf.org/doc/html/rfc2606#section-3`.
+- N1: `AGENTS.md` said that `eslint.config.js` runs the rule; it registers the rule, and `eslint.no-comments.config.js` runs it.
+- S1 and N5: `AGENTS.md` rule 2 no longer says that ESLint reads every file `tsc -b` reads. It names the two coverage tests and restores the advice to add a new generated file to `.prettierignore` and `.gitattributes`.
+- N3: the logs comment of this pull request holds the output up to `0b6bd5f`. G15 to G17 and this round are recorded only here.
+
 ## Files the stricter rule refuses
 
 None. Both passes exit 0 over the repository: the no-comments pass reads 58 files, the 57 tracked source files outside the generated `worker-configuration.d.ts` and the new `eslint.no-comments.config.js`. Every doc comment in the repository sits directly before an exported declaration. HTML and CSS are not checked; `index.html`, `src/styles/tokens.css`, the files in `docs/design/mockups/` and `evals/hand/page.html` hold no comment.
 
 ## Gates on this branch
 
-| Command             | Exit | Result                                                               |
-| ------------------- | ---- | -------------------------------------------------------------------- |
-| `npm run lint`      | 0    | `All matched files use Prettier code style!`                         |
-| `npm run typecheck` | 0    | `Types at worker-configuration.d.ts are up to date.`                 |
-| `npm test`          | 0    | `Test Files 17 passed (17)`, `Tests 319 passed (319)`; 216 on `main` |
-| `npm run evals`     | 0    | `git status` clean over `evals/results/` and `docs/evals/results.md` |
+At `79c0cb6`:
+
+| Command             | Exit | Result                                                                                 |
+| ------------------- | ---- | -------------------------------------------------------------------------------------- |
+| `npm run lint`      | 0    | `All matched files use Prettier code style!`                                           |
+| `npm run typecheck` | 0    | `Types at worker-configuration.d.ts are up to date.`                                   |
+| `npm test`          | 0    | `Test Files 17 passed (17)`, `Tests 323 passed (323)`; 319 at `873290b`, 216 on `main` |
+| `npm run build`     | 0    | `✓ built`; the rule tests still pass with `dist/` on disk                              |
+| `npm run evals`     | 0    | `git status` clean over `evals/results/` and `docs/evals/results.md`                   |
 
 ## Limits
 
 - The reviews' rows were moved to this repository's paths, not run on countersign-desk's. G11 has no re-export: `tsc` reads every file under `src/` without one.
-- G15 is caught by `test`, not by `lint`. The coverage test sees only the files on disk when it runs, so it catches a force-added file, which every checkout holds, but cannot see a folder that does not exist yet.
+- G15, G16 and G17 are caught by `test`, not by `lint`, and `npm run typecheck` alone still passes them. The git test sees what the index holds, staged or committed. A local untracked file under the root `dist/` or `.wrangler/`, imported by source, still passes every local gate until it is added; a checkout without it fails `tsc -b` on the import.
 - The forms in the second table went through `ESLint.lintText` with the repository's configuration, not through `npm run lint`; the rows in the first table went through the real scripts.
 - `npm run typecheck` alone still honours `@ts-ignore` and `@ts-nocheck`. The refusal holds while `main` requires `lint`.
