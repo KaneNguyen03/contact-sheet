@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseJsonLines, type ManifestRow } from "../../ingest/manifest.ts";
@@ -9,9 +9,11 @@ import {
   goldenFiles,
   GoldenProblems,
   goldenSeed,
+  handCheckedFile,
   holdOut,
 } from "./build.ts";
 import { countsFromFiles, countsMarkdown } from "./counts.ts";
+import type { HandCheckedQuery } from "./hand.ts";
 import { paraphraseSources, type AuthoredParaphrase } from "./paraphrases.ts";
 import type { AuthoredRagItem } from "./rag.ts";
 import { vocabulary } from "./vocabulary.ts";
@@ -46,8 +48,12 @@ const inputs = {
   rag: parseJsonLines<AuthoredRagItem>(
     await readText("evals/golden/authored/rag.jsonl"),
   ),
+  handChecked: parseJsonLines<HandCheckedQuery>(
+    await readText("evals/golden/authored/hand-checked.jsonl"),
+  ),
   seed: goldenSeed,
 };
+const builtFiles = [...goldenFiles, handCheckedFile] as const;
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -66,9 +72,14 @@ switch (command) {
   case "build": {
     const files = build();
     await mkdir(dataDir, { recursive: true });
-    for (const name of goldenFiles) {
-      await writeFile(join(dataDir, name), files[name]);
-      console.log(`${hash(files[name])}  ${name}`);
+    for (const name of builtFiles) {
+      const text = files[name];
+      if (text === undefined) {
+        await rm(join(dataDir, name), { force: true });
+        continue;
+      }
+      await writeFile(join(dataDir, name), text);
+      console.log(`${hash(text)}  ${name}`);
     }
     console.log(`\n${countsMarkdown(countsFromFiles(files))}`);
     break;
@@ -76,8 +87,10 @@ switch (command) {
   case "check": {
     const files = build();
     const stale: string[] = [];
-    for (const name of goldenFiles) {
-      if ((await readText(`evals/golden/data/${name}`)) !== files[name]) {
+    for (const name of builtFiles) {
+      if (
+        (await readText(`evals/golden/data/${name}`)) !== (files[name] ?? "")
+      ) {
         stale.push(name);
       }
     }

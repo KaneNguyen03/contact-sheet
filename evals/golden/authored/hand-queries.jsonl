@@ -1,0 +1,50 @@
+{"id":"hand:sushi","text":"sushi","guideline":"Sushi is in the photo: rolls, nigiri or sashimi. Kimbap counts, since a photo cannot tell it apart; a poke bowl or onigiri does not."}
+{"id":"hand:barbecue","text":"barbecue","guideline":"Meat, fish or vegetables cooking on a grill over fire or coals, or just off one with grill marks. A pan-fried steak or an oven roast is 0."}
+{"id":"hand:coffee","text":"coffee","guideline":"A cup or glass of coffee is in the photo: espresso, latte, iced coffee. Tea, hot chocolate or a café with no drink in sight is 0."}
+{"id":"hand:fried-rice","text":"fried rice","guideline":"Rice stir-fried with egg, vegetables or meat, loose grains. Plain steamed rice, risotto, paella and biryani look alike and are 0."}
+{"id":"hand:doner-kebab","text":"doner kebab","guideline":"Meat sliced from a tall turning spit, on the spit or in bread or a wrap (doner, shawarma, gyros). Meat on skewers is 0."}
+{"id":"hand:spaghetti-tomato","text":"spaghetti with tomato sauce","guideline":"Long thin pasta in a red tomato sauce. Spaghetti in a cream or oil sauce is 1; ramen, lo mein and other Asian noodles are 0."}
+{"id":"hand:hot-soup","text":"a bowl of hot soup","guideline":"A bowl of soup or broth, with or without noodles. A stew too thick to drink is 1; a dry noodle dish is 0."}
+{"id":"hand:street-stall","text":"street food stall","guideline":"A stall, cart or hawker stand selling food in a street or market, seen from outside. A dish on its own, with no stall, is 0."}
+{"id":"hand:night-market","text":"night market","guideline":"Outdoor food stalls or a market after dark, lit up. A market in daylight or a restaurant at night is 0."}
+{"id":"hand:plastic-stools","text":"eating on plastic stools at night","guideline":"People eating at low plastic stools or tables on the street after dark. The same in daylight is 1; a restaurant with ordinary chairs is 0."}
+{"id":"hand:burger-where","text":"where can I get a good burger?","guideline":"A burger is in the photo: a patty in a bun. A hot dog, or a sandwich in sliced bread, is 0."}
+{"id":"hand:vegetarian","text":"is there anything vegetarian?","guideline":"A dish with no meat, fish or seafood to be seen. When you cannot tell whether it holds meat, skip."}
+{"id":"hand:sweet-street","text":"something sweet from a street stall","guideline":"A dessert or sweet snack sold or eaten outdoors: crêpes, waffles, ice cream, pastries from a stall. A sweet dish in a restaurant is 1; savoury street food is 0."}
+{"id":"hand:fish-market","text":"fish market","guideline":"Raw fish or seafood on ice or on display for sale. A cooked fish dish is 0."}
+{"id":"hand:wok-flame","text":"cook tossing a wok over a big flame","guideline":"A wok over a visible flame, or someone stir-frying in one. A wok of food with no cooking going on is 1; a frying pan is 0."}
+{"id":"hand:food-truck","text":"food truck","guideline":"A truck, van or trailer that sells food. A hand cart or a fixed stall is 0."}
+{"id":"hand:queue","text":"people queuing for street food","guideline":"Several people waiting in line at a stall, cart or food window. A crowd that is not queuing for food is 0."}
+{"id":"hand:grilled-corn","text":"grilled corn on the cob","guideline":"Whole ears of corn grilled or roasted, with char marks. Boiled corn on the cob is 1; corn kernels in a dish are 0."}
+{"id":"hand:charcoal-skewers","text":"skewers on a charcoal grill","guideline":"Food on sticks cooking over charcoal or fire. Skewers on a plate after cooking are 1; a grill with no skewers is 0."}
+{"id":"hand:fruit-for-sale","text":"fresh fruit for sale","guideline":"Whole fruit displayed for sale at a market or stall. A fruit salad or a fruit dessert is 0."}
+{"id":"hand:dumplings-basket","text":"steamed dumplings in a bamboo basket","guideline":"Dumplings in a bamboo steamer. Dumplings on a plate are 1; steamed buns (bao) look alike and are 0."}
+{"id":"hand:tacos","text":"tacos","guideline":"Tacos: folded tortillas with a filling. A burrito, a quesadilla or tortilla chips is 0."}
+{"id":"hand:hot-dog-mustard","text":"hot dog with mustard","guideline":"A sausage in a bun with yellow mustard on it. A hot dog without mustard is 1; a sausage without a bun is 0."}
+{"id":"hand:fish-and-chips","text":"fish and chips","guideline":"Battered fried fish with chips. Fried chicken or calamari with chips looks alike and is 0."}
+{"id":"hand:chillies","text":"something spicy with lots of chillies","guideline":"Red or green chillies, chilli oil or chilli flakes clearly visible in or on the food. A red sauce with no chilli to be seen is 0."}
+{"id":"hand:vi-pho-bo","text":"phở bò","language":"vi","guideline":"Beef pho: flat rice noodles in clear broth with slices of beef. Ramen and bún bò Huế look alike and are 0; another beef noodle soup is 1."}
+{"id":"hand:vi-banh-mi","text":"bánh mì kẹp thịt","language":"vi","guideline":"A Vietnamese baguette sandwich with meat, often with pickles and herbs. A sandwich in other bread, a sub or a hot dog is 0."}
+{"id":"hand:vi-com-chien","text":"cơm chiên","language":"vi","guideline":"Fried rice: rice stir-fried with egg, vegetables or meat. Plain rice, risotto and paella are 0."}
+{"id":"hand:vi-ca-phe-sua-da","text":"cà phê sữa đá","language":"vi","guideline":"Iced coffee with milk in a glass. A hot coffee is 1; iced tea and milk tea are 0."}
+{"id":"hand:vi-quan-via-he","text":"quán ăn vỉa hè buổi tối","language":"vi","guideline":"A street-side eatery in the evening: food served on the pavement after dark. The same in daylight is 1; an indoor restaurant is 0."}
+{"id":"hand:photo-pho","queryImageId":"1c6e8f708bc4ab9f","guideline":"Pho: rice noodles with beef in clear broth. Another noodle soup is 1; a dish with no broth is 0."}
+{"id":"hand:photo-sushi-set","queryImageId":"bbd9b08bea7329de","guideline":"Sushi or sashimi served as a set meal or platter. Sushi on its own is 1; other Japanese food (ramen, tempura) is 0."}
+{"id":"hand:photo-burgers","queryImageId":"021d849cb1921bb0","guideline":"Burgers served on a plate. A burger in a wrapper or in a hand is 1; a sandwich or a hot dog is 0."}
+{"id":"hand:photo-shrimp-skewers","queryImageId":"54963c2c56a28668","guideline":"Shrimp or prawns grilling on skewers. Other seafood or meat on skewers over a grill is 1; shrimp in a dish is 0."}
+{"id":"hand:photo-paella","queryImageId":"b50497139c759f37","guideline":"Paella or a similar pan of rice with seafood. Seafood with rice on a plate is 1; fried rice is 0."}
+{"id":"hand:photo-poutine","queryImageId":"9c6472594909cbe7","guideline":"Poutine: chips covered with gravy and cheese curds. Chips with another topping are 1; plain chips are 0."}
+{"id":"hand:photo-coffee-pastry","queryImageId":"672d1792dd80fd84","guideline":"Coffee with a pastry, like a café breakfast. Coffee alone or a pastry alone is 1; a cooked breakfast is 0."}
+{"id":"hand:photo-ramen","queryImageId":"32def2d6cad69d95","guideline":"A bowl of ramen: wheat noodles in broth, often with egg and pork. Another noodle soup (pho, udon) is 1; dry noodles are 0."}
+{"id":"hand:photo-sweet-pancakes","queryImageId":"8d190617419dba66","guideline":"Round sweet pancakes fried on a griddle, like Korean hotteok. Other pancakes or fritters are 1; savoury flatbread is 0."}
+{"id":"hand:photo-floating-market","queryImageId":"01306446506e295e","guideline":"A market where vendors sell from boats. A market on land with produce is 1; a boat with no food for sale is 0."}
+{"id":"hand:photo-text-stall-night","text":"the same kind of stall at night","queryImageId":"9be2cb3c57cfcc21","guideline":"A street stall with food on sticks or grilled snacks, after dark. The same kind of stall in daylight is 1; a restaurant at night is 0."}
+{"id":"hand:photo-text-fried-dumplings","text":"like these but pan-fried","queryImageId":"c6f3fe2f116bb2a8","guideline":"Dumplings fried until browned and crisp (potstickers, gyoza). Boiled or steamed dumplings like the photo are 0: that is the change asked for."}
+{"id":"hand:photo-text-fish-tacos","text":"same but with fish","queryImageId":"0e867264d95e4dfe","guideline":"Tacos with fish or seafood. Fish in a burrito or wrap is 1; tacos with meat or vegetables only are 0."}
+{"id":"hand:photo-text-ribs-grill","text":"ribs still on the grill","queryImageId":"e9d7a3aaadf52b91","guideline":"Ribs cooking on a grill or smoker. Ribs served on a plate are 1; other meat on a grill is 0."}
+{"id":"hand:photo-text-shrimp-rice","text":"with shrimp","queryImageId":"2b36af6dd51bb0a1","guideline":"Fried rice with shrimp or prawns visible. Fried rice with no shrimp is 1; shrimp with plain rice is 0."}
+{"id":"hand:photo-text-hot-dog-sauces","text":"with ketchup and mustard","queryImageId":"7b6a6d716ac44524","guideline":"A hot dog with both ketchup and mustard on it. A hot dog with only one of them is 1; a sausage with no bun is 0."}
+{"id":"hand:photo-text-meat-skewers","text":"on skewers","queryImageId":"3630cff3409dc382","guideline":"Grilled meat on skewers. Only vegetables on skewers is 1; grilled meat with no skewer is 0: that is the change asked for."}
+{"id":"hand:photo-text-dry-noodles","text":"the same noodles but stir-fried, no soup","queryImageId":"cfcf5e5ccbad374c","guideline":"Noodles stir-fried or served dry, with no broth. Noodles in a little sauce are 1; noodle soup and pasta are 0."}
+{"id":"hand:photo-text-vegetable-stall","text":"vegetables instead of fruit","queryImageId":"0415b6a36f3381ed","guideline":"Fresh vegetables on display for sale at a market or stall. A mixed fruit and vegetable stall is 1; fruit alone is 0."}
+{"id":"hand:photo-text-fries-cone","text":"fries in a paper cone","queryImageId":"12eb792a58304270","guideline":"Fries in a paper cone or bag, as street food is sold. Fries on a plate or tray are 1; a chip shop counter with no cone is 0."}

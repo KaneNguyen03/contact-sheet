@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseJsonLines, type ManifestRow } from "../../ingest/manifest.ts";
-import { goldenFiles } from "../golden/build.ts";
+import { goldenFiles, handCheckedFile } from "../golden/build.ts";
+import type { SplitHandCheckedQuery } from "../golden/hand.ts";
 import { byId, type GoldenQuery, type SplitName } from "../golden/queries.ts";
 import { seededOrder } from "../golden/seeded.ts";
 import type { RagItem } from "../golden/rag.ts";
@@ -63,6 +64,16 @@ export interface Defects {
   readonly heldOut: number;
 }
 
+/**
+ * How many of a method's results in the first ten positions the owner
+ * judged, summed over a hand-checked group. The rest are unjudged: they earn
+ * nothing, so a method with unjudged results is under-measured.
+ */
+export interface JudgedShare {
+  readonly results: number;
+  readonly judged: number;
+}
+
 /** One query type in one part. */
 export interface GroupResult {
   readonly queries: number;
@@ -70,6 +81,7 @@ export interface GroupResult {
   readonly scored?: number;
   readonly recallCeiling?: number;
   readonly defects?: Defects;
+  readonly judged?: JudgedShare;
   readonly metrics?: Readonly<Record<MetricName, Estimate>>;
 }
 
@@ -112,6 +124,13 @@ export function groupOf(query: EvalQuery): string {
     ? `hand-${inputsOf(query).join("+")}`
     : query.type;
 }
+
+/**
+ * Whether a group holds hand-checked queries. These are reported apart and
+ * left out of the macro average: their pool comes from the methods pooled
+ * so far, so they would score other methods unfairly.
+ */
+export const isHandGroup = (group: string) => group.startsWith("hand-");
 
 const groupOrder = ["label", "paraphrase", "image"];
 
@@ -160,6 +179,7 @@ interface Tally {
   samples: number[][];
   ceilings: number[];
   defects: { duplicates: number; outsideCorpus: number; heldOut: number };
+  judged: { results: number; judged: number };
 }
 
 const estimates = (values: readonly Estimate[]) =>
@@ -233,6 +253,7 @@ export function scorePart(
       samples: [],
       ceilings: [],
       defects: { duplicates: 0, outsideCorpus: 0, heldOut: 0 },
+      judged: { results: 0, judged: 0 },
     };
     tallies.set(group, tally);
     tally.queries += 1;
@@ -241,6 +262,8 @@ export function scorePart(
     const ranking = rankingOf(method, query, returned);
     const seen = new Set<string>();
     for (const imageId of ranking.slice(0, cutoff)) {
+      tally.judged.results += 1;
+      if (Object.hasOwn(query.relevant, imageId)) tally.judged.judged += 1;
       if (seen.has(imageId)) tally.defects.duplicates += 1;
       else if (golden.heldOut.has(imageId)) tally.defects.heldOut += 1;
       else if (!corpus.has(imageId)) tally.defects.outsideCorpus += 1;
@@ -257,11 +280,14 @@ export function scorePart(
   }
 
   const names = [...tallies.keys()].sort(byGroup);
-  const drawn = bootstrap(
-    new Map(names.map((name) => [name, tallies.get(name)?.samples ?? []])),
-    `${options.seed}:${split}`,
-    options.bootstrap,
-  );
+  const drawnOf = (groups: readonly string[]) =>
+    bootstrap(
+      new Map(groups.map((name) => [name, tallies.get(name)?.samples ?? []])),
+      `${options.seed}:${split}`,
+      options.bootstrap,
+    );
+  const drawn = drawnOf(names.filter((name) => !isHandGroup(name)));
+  const handDrawn = drawnOf(names.filter(isHandGroup));
   const groups: Record<string, GroupResult> = {};
   const perQuery: Record<string, Record<string, number[] | null>> = {};
   for (const name of names) {
@@ -271,7 +297,7 @@ export function scorePart(
       groups[name] = { queries: tally.queries, applicable: false };
       continue;
     }
-    const estimate = drawn.groups.get(name);
+    const estimate = drawn.groups.get(name) ?? handDrawn.groups.get(name);
     groups[name] = {
       queries: tally.queries,
       applicable: true,
@@ -284,6 +310,7 @@ export function scorePart(
             ),
           }),
       defects: tally.defects,
+      ...(isHandGroup(name) ? { judged: tally.judged } : {}),
       ...(estimate ? { metrics: estimates(estimate) } : {}),
     };
     perQuery[name] = tally.values;
@@ -331,6 +358,12 @@ export async function loadGolden(repository: string): Promise<Golden> {
     ),
   );
   const file = (name: (typeof goldenFiles)[number]) => files.get(name) ?? "";
+  const handChecked = await read(`evals/golden/data/${handCheckedFile}`).catch(
+    (error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    },
+  );
   const heldOut = new Set(
     file("held-out-photos.txt").split("\n").filter(Boolean),
   );
@@ -339,14 +372,23 @@ export async function loadGolden(repository: string): Promise<Golden> {
   );
   const hash = (text: string) =>
     createHash("sha256").update(text).digest("hex");
+  const listing = [
+    ...goldenFiles.map((name) => [name, file(name)] as const),
+    ...(handChecked === undefined
+      ? []
+      : [[handCheckedFile, handChecked] as const]),
+  ];
   return {
-    queries: (
-      [
-        "label-queries.jsonl",
-        "paraphrase-queries.jsonl",
-        "image-queries.jsonl",
-      ] as const
-    ).flatMap((name) => parseJsonLines<GoldenQuery>(file(name))),
+    queries: [
+      ...(
+        [
+          "label-queries.jsonl",
+          "paraphrase-queries.jsonl",
+          "image-queries.jsonl",
+        ] as const
+      ).flatMap((name) => parseJsonLines<GoldenQuery>(file(name))),
+      ...parseJsonLines<SplitHandCheckedQuery>(handChecked ?? ""),
+    ],
     corpus: manifest
       .filter((row) => !heldOut.has(row.imageId))
       .map(({ imageId, title, caption }) => ({ imageId, title, caption }))
@@ -354,7 +396,7 @@ export async function loadGolden(repository: string): Promise<Golden> {
     heldOut,
     rag: parseJsonLines<RagItem>(file("rag.jsonl")),
     sha256: hash(
-      goldenFiles.map((name) => `${hash(file(name))}  ${name}\n`).join(""),
+      listing.map(([name, text]) => `${hash(text)}  ${name}\n`).join(""),
     ),
   };
 }

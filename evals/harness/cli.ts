@@ -1,10 +1,19 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { format } from "prettier";
+import { parseJsonLines } from "../../ingest/manifest.ts";
+import { GoldenProblems } from "../golden/build.ts";
+import {
+  handQueryProblems,
+  type AuthoredHandQuery,
+  type HandCheckedQuery,
+} from "../golden/hand.ts";
 import type { SplitName } from "../golden/queries.ts";
-import { randomBaseline, wordOverlapBaseline } from "./baselines.ts";
+import { handCheckedJsonl, ingestLabels } from "../hand/ingest.ts";
+import { labellingHtml, pageData } from "../hand/labelling.ts";
+import { poolQueries } from "../hand/pool.ts";
 import { compareResults, defaultRule } from "./compare.ts";
 import {
   defaultBootstrap,
@@ -14,6 +23,7 @@ import {
   scorePart,
   type RetrievalResults,
 } from "./harness.ts";
+import { registeredMethods } from "./methods.ts";
 import { metricNames, type MetricName } from "./metrics.ts";
 import {
   checkRag,
@@ -31,7 +41,14 @@ Commands:
   compare <committed.json> <new.json> [--metric ndcg@10] [--group macro] [--max-drop 2]
             exit 1 when the new file is more than --max-drop points below the
             committed one on that metric and group, 2 when the files cannot
-            be read or compared`;
+            be read or compared
+  pool --data <data folder> --out <folder>
+            pool the first ten results of every registered method for each
+            hand-checked query and write the labelling page, index.html, to
+            --out (outside the repository); photos already judged are left out
+  ingest <labels.json>
+            merge a labels file downloaded from the page into
+            evals/golden/authored/hand-checked.jsonl`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -39,6 +56,8 @@ const { positionals, values } = parseArgs({
     metric: { type: "string", default: defaultRule.metric },
     group: { type: "string", default: defaultRule.group },
     "max-drop": { type: "string", default: String(defaultRule.maxDrop) },
+    data: { type: "string" },
+    out: { type: "string" },
   },
 });
 const [command = "run", ...paths] = positionals;
@@ -63,7 +82,7 @@ async function run() {
     return value;
   };
 
-  for (const factory of [randomBaseline, wordOverlapBaseline]) {
+  for (const factory of registeredMethods) {
     const method = factory(golden.corpus, evalSeed);
     const start = performance.now();
     const rankings = await runMethod(method, golden, evalSeed);
@@ -157,14 +176,103 @@ async function compare() {
   }
 }
 
-switch (command) {
-  case "run":
-    await run();
-    break;
-  case "compare":
-    await compare();
-    break;
-  default:
+const handQueriesPath = join(
+  repository,
+  "evals/golden/authored/hand-queries.jsonl",
+);
+const handCheckedPath = join(
+  repository,
+  "evals/golden/authored/hand-checked.jsonl",
+);
+const readIfPresent = (path: string) =>
+  readFile(path, "utf8").catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  });
+
+async function handInputs() {
+  const golden = await loadGolden(repository);
+  const authored = parseJsonLines<AuthoredHandQuery>(
+    await readFile(handQueriesPath, "utf8"),
+  );
+  const problems = handQueryProblems(authored, golden.heldOut);
+  if (problems.length > 0) throw new GoldenProblems(problems);
+  const judged = parseJsonLines<HandCheckedQuery>(
+    await readIfPresent(handCheckedPath),
+  );
+  return { golden, authored, judged };
+}
+
+const inside = (folder: string, parent: string) =>
+  folder === parent || folder.startsWith(parent + sep);
+
+async function pool() {
+  if (!values.data || !values.out) {
     console.error(usage);
     process.exit(2);
+  }
+  const dataDir = resolve(values.data);
+  const outDir = resolve(values.out);
+  if (inside(outDir, repository) || inside(outDir, dataDir)) {
+    throw new Error("--out must be outside the repository and the data folder");
+  }
+  const { golden, authored, judged } = await handInputs();
+  const pooled = await poolQueries(authored, golden, registeredMethods, judged);
+  const page = await labellingHtml(
+    await pageData(pooled, join(dataDir, "photos")),
+  );
+  await mkdir(outDir, { recursive: true });
+  await writeFile(join(outDir, "index.html"), page);
+  const toJudge = pooled.reduce((sum, item) => sum + item.toJudge.length, 0);
+  console.log(
+    `${pooled.length} queries, ${toJudge} photos to judge from ${registeredMethods.length} methods; ${(Buffer.byteLength(page) / 1e6).toFixed(1)} MB written to ${join(outDir, "index.html")}`,
+  );
+}
+
+async function ingest() {
+  const [labelsPath] = paths;
+  if (!labelsPath) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const { golden, authored, judged } = await handInputs();
+  const queries = ingestLabels(
+    JSON.parse(await readFile(labelsPath, "utf8")),
+    authored,
+    judged,
+    {
+      searchable: new Set(golden.corpus.map((photo) => photo.imageId)),
+      heldOut: golden.heldOut,
+    },
+  );
+  await writeFile(handCheckedPath, handCheckedJsonl(queries));
+  const grades = queries.flatMap((query) => Object.values(query.relevant));
+  console.log(
+    `${queries.length} queries, ${grades.length} photos judged (${grades.filter((grade) => grade > 0).length} relevant) in evals/golden/authored/hand-checked.jsonl; next: npm run golden -- build, then npm run evals`,
+  );
+}
+
+try {
+  switch (command) {
+    case "run":
+      await run();
+      break;
+    case "compare":
+      await compare();
+      break;
+    case "pool":
+      await pool();
+      break;
+    case "ingest":
+      await ingest();
+      break;
+    default:
+      console.error(usage);
+      process.exit(2);
+  }
+} catch (error) {
+  if (!(error instanceof GoldenProblems)) throw error;
+  for (const problem of error.problems) console.error(problem);
+  console.error(`${error.problems.length} problems; nothing was written`);
+  process.exitCode = 1;
 }

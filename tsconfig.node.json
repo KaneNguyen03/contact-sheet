@@ -22,5 +22,6 @@
     "eslint-rules",
     "ingest",
     "evals"
-  ]
+  ],
+  "exclude": ["evals/hand/page.ts"]
 }

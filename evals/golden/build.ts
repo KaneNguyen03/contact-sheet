@@ -1,4 +1,9 @@
 import { sha256, type ManifestRow } from "../../ingest/manifest.ts";
+import {
+  handCheckedProblems,
+  handCheckedWithSplit,
+  type HandCheckedQuery,
+} from "./hand.ts";
 import { chooseHoldOut, imageQueries, type ImageRules } from "./images.ts";
 import {
   labelQueries,
@@ -65,12 +70,20 @@ export const goldenFiles = [
   "rag.jsonl",
 ] as const;
 
+/** The file the builder writes only when the owner's hand-checked file exists. */
+export const handCheckedFile = "hand-checked-queries.jsonl";
+
+/** Every file a build writes: the golden files, and the hand-checked queries when there are any. */
+export type GoldenBuildFiles = Record<(typeof goldenFiles)[number], string> &
+  Partial<Record<typeof handCheckedFile, string>>;
+
 /** What the builder reads. */
 export interface GoldenInputs {
   readonly manifest: readonly ManifestRow[];
   readonly vocabulary: readonly string[];
   readonly paraphrases: readonly AuthoredParaphrase[];
   readonly rag: readonly AuthoredRagItem[];
+  readonly handChecked?: readonly HandCheckedQuery[];
   readonly seed: string;
 }
 
@@ -132,7 +145,7 @@ const jsonLines = (items: readonly unknown[]) =>
 export function buildGolden(
   inputs: GoldenInputs,
   rules: GoldenRules = defaultRules,
-): { files: Record<(typeof goldenFiles)[number], string> } {
+): { files: GoldenBuildFiles } {
   const { manifest, vocabulary, seed } = inputs;
   const { heldOut, corpus } = holdOut(inputs, rules);
   const held = new Set(heldOut);
@@ -142,6 +155,7 @@ export function buildGolden(
   const images = imageQueries(manifest, held, vocabulary, rules);
   const sources = paraphraseSources(corpus, rules.paraphrases, seed);
   const paraphrases = paraphraseQueries(inputs.paraphrases);
+  const handChecked = inputs.handChecked ?? [];
   const problems = [
     ...images.problems,
     ...paraphraseProblems(inputs.paraphrases, sources, rules.paraphrases),
@@ -151,6 +165,10 @@ export function buildGolden(
       held,
       corpusIds,
     ),
+    ...handCheckedProblems(handChecked, {
+      searchable: corpusIds,
+      heldOut: held,
+    }),
   ];
   if (problems.length > 0) throw new GoldenProblems(problems);
 
@@ -217,6 +235,13 @@ export function buildGolden(
       "rag.jsonl": jsonLines(
         ragDataset(inputs.rag, seed, rules.tuneShare).sort(byId),
       ),
+      ...(handChecked.length === 0
+        ? {}
+        : {
+            [handCheckedFile]: jsonLines(
+              handCheckedWithSplit(handChecked, seed, rules.tuneShare),
+            ),
+          }),
     },
   };
 }
