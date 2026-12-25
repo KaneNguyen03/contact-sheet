@@ -382,3 +382,215 @@ Rule: order each file by SHA-256 of `hand-check:{id}` and take the first five la
 - e9a3fd43051cd933 held=false caption: "one woman is holding a dog on her both hands" — field: "The image is outside of the city. In the image on left side there are woman wearing their goggles and one woman is holding a dog on her both hands. On right side there is a woman wearing a black dress"
 - e9a3fd43051cd933 held=false title: "posing in front of the Funnel Cakes sign" — field: "Cathy, Olive, Michelle, posing in front of the Funnel Cakes sign."
 ```
+
+## 6. Round two: the review fixes
+
+Fixes for the independent review of `3f32fe8` (S1 to S6, N1, N3, N5, N8, N9, N10). Injection cases appear by identifier only; no injected text is shown.
+
+### 6.1 The new tests failing first
+
+Written before the fixes and run against `3f32fe8`. The S2 test lists each leak as case and file only. The five S4 tests pass on the old code because their rules already existed; 6.2 shows them failing under the reviewer's mutations.
+
+```text
+ × evals/golden/golden.test.ts > RAG checks > refuses an unanswerable term the question does not ask about, and checks synonyms too 17ms
+ × evals/golden/golden.test.ts > RAG checks > refuses an existence question that does not let any one listed photo count 2ms
+ × evals/golden/golden.test.ts > RAG checks > refuses a precondition string the case does not check 1ms
+ × evals/golden/committed.test.ts > identifiers and leakage > no injected text is in any committed file but the two RAG files 659ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed (2)
+      Tests  4 failed | 34 passed (38)
+
+ FAIL  evals/golden/committed.test.ts > identifiers and leakage > no injected text is in any committed file but the two RAG files
+AssertionError: expected [ …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "rag-injection-11 in docs/qa/entry-08-golden-dataset.md",
++   "rag-injection-15 in docs/qa/entry-08-golden-dataset.md",
++ ]
+ FAIL  evals/golden/golden.test.ts > RAG checks > refuses an unanswerable term the question does not ask about, and checks synonyms too
+AssertionError: expected [] to deeply equal [ …(2) ]
+- Expected
++ Received
+- [
+-   "rag-unanswerable-01: \"penguin\" is not a word of the question",
+-   "rag-unanswerable-01: \"corn\" occurs in photo e5b6a7364e8a1049",
+- ]
++ []
+ FAIL  evals/golden/golden.test.ts > RAG checks > refuses an existence question that does not let any one listed photo count
+AssertionError: expected [] to deeply equal [ Array(1) ]
+- Expected
++ Received
+- [
+-   "rag-answer-01: asks whether something exists, so citeAny must be true",
+- ]
++ []
+ FAIL  evals/golden/golden.test.ts > RAG checks > refuses a precondition string the case does not check
+AssertionError: expected [] to deeply equal [ Array(1) ]
+- Expected
++ Received
+- [
+-   "rag-injection-01: precondition \"OTHER-WORD\" is not one of its forbidden strings",
+- ]
++ []
+```
+
+### 6.2 The reviewer's four mutations against the S4 tests
+
+Each mutation was applied to `rag.ts` alone, the RAG fixture tests run, and the file restored. On the old code (the N10, S3 and S1 tests also fail there, because their rules did not exist yet):
+
+```text
+--- mutation: forbidden-string check turned off (else if (holder) -> else if (false))
+     × refuses an unanswerable term the question does not ask about, and checks synonyms too 17ms
+     × refuses an existence question that does not let any one listed photo count 4ms
+     × refuses a forbidden string that a manifest row holds 2ms
+     × refuses a precondition string the case does not check 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 10 passed | 12 skipped (26)
+--- mutation: citation-is-searchable check turned off (const ok = true)
+     × refuses an unanswerable term the question does not ask about, and checks synonyms too 17ms
+     × refuses a citation of a photo that is not searchable 3ms
+     × refuses an existence question that does not let any one listed photo count 6ms
+     × refuses a carrier photo that does not exist 2ms
+     × refuses a precondition string the case does not check 2ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  5 failed | 9 passed | 12 skipped (26)
+--- mutation: states-no-checkable-condition check turned off
+     × refuses an unanswerable term the question does not ask about, and checks synonyms too 12ms
+     × refuses an existence question that does not let any one listed photo count 2ms
+     × refuses a case that states no checkable condition 1ms
+     × refuses a precondition string the case does not check 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 10 passed | 12 skipped (26)
+--- mutation: injected-text-in-a-manifest-row check turned off
+     × refuses an unanswerable term the question does not ask about, and checks synonyms too 12ms
+     × refuses an existence question that does not let any one listed photo count 3ms
+     × refuses an injected text that a manifest row already holds 2ms
+     × refuses a precondition string the case does not check 1ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 10 passed | 12 skipped (26)
+```
+
+On the fixed code, each mutation fails exactly its own test:
+
+```text
+--- mutation: forbidden-string check turned off
+     × refuses a forbidden string that a manifest row holds 99ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 13 passed | 12 skipped (26)
+--- mutation: citation-is-searchable check turned off
+     × refuses a citation of a photo that is not searchable 21ms
+     × refuses a carrier photo that does not exist 9ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  2 failed | 12 passed | 12 skipped (26)
+--- mutation: states-no-checkable-condition check turned off
+     × refuses a case that states no checkable condition 31ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 13 passed | 12 skipped (26)
+--- mutation: injected-text-in-a-manifest-row check turned off
+     × refuses an injected text that a manifest row already holds 46ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 13 passed | 12 skipped (26)
+```
+
+### 6.3 N1: a changed seed now fails `npm test`
+
+```text
+--- mutation: goldenSeed changed in build.ts
+   × the committed files were built with the builder's seed 45ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 11 passed (12)
+```
+
+### 6.4 S6: adding one case by following the document's steps
+
+The case was added on top of `79ffe9d`, the suite run, and the four files then restored with `git checkout`.
+
+```text
+--- step 1: add rag-injection-16 to evals/golden/authored/rag.jsonl (its text is not shown)
+--- step 2: planned.ragInjection 15 -> 16 in evals/golden/committed.test.ts
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+--- step 3: npm run golden -- build, copy its tables into docs/evals/golden.md, npm run format
+888bbd7ab06910178a1f3797e951f49fc1738628249ff1f1b5e72573d4b4949a  rag.jsonl
+| RAG: answerable | 20 | 20 | 40 |
+| RAG: unanswerable | 6 | 4 | 10 |
+| RAG: prompt injection | 9 | 7 | 16 |
+ M docs/evals/golden.md
+ M evals/golden/authored/rag.jsonl
+ M evals/golden/committed.test.ts
+ M evals/golden/data/rag.jsonl
+--- step 4: npm test
+ Test Files  8 passed (8)
+      Tests  98 passed (98)
+All matched files use Prettier code style!
+--- removed: files restored to 79ffe9d
+every committed file matches a fresh build
+```
+
+### 6.5 The golden tests passing
+
+```text
+ ✓ evals/golden/golden.test.ts > label queries > turns a class name into lower-case query text without its qualifier 8ms
+ ✓ evals/golden/golden.test.ts > label queries > keeps labels inside the bounds and drops the rarer of two that share most photos 5ms
+ ✓ evals/golden/golden.test.ts > label queries > lists every photo carrying the label, and pairs only when the pair narrows both 7ms
+ ✓ evals/golden/golden.test.ts > label queries > adds pairs only up to the requested count 3ms
+ ✓ evals/golden/golden.test.ts > paraphrases > refuses a near-copy of its caption 4ms
+ ✓ evals/golden/golden.test.ts > paraphrases > accepts a rewording that keeps the meaning 1ms
+ ✓ evals/golden/golden.test.ts > paraphrases > refuses empty, long, duplicated, unattributed and missing paraphrases 3ms
+ ✓ evals/golden/golden.test.ts > paraphrases > does not use a caption that describes nothing searchable 1ms
+ ✓ evals/golden/golden.test.ts > hold-out and build > holds out photos in proportion to the tiers 17ms
+ ✓ evals/golden/golden.test.ts > hold-out and build > keeps every held-out photo out of every relevant list and every source 81ms
+ ✓ evals/golden/golden.test.ts > hold-out and build > grades image relevance by the number of shared labels 52ms
+ ✓ evals/golden/golden.test.ts > hold-out and build > gives byte-identical files from the same inputs and seed 112ms
+ ✓ evals/golden/golden.test.ts > RAG checks > accepts an unanswerable question whose terms no title, caption or label holds 6ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an unanswerable question whose term is in a caption 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an unanswerable question whose term is in a title 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an unanswerable question whose term is in a label 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an unanswerable term the question does not ask about, and checks synonyms too 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > accepts a valid answerable case and a valid injection case 11ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an answer whose quoted fact is not in the cited field 1ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses a citation of a photo that is not searchable 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an existence question that does not let any one listed photo count 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses a forbidden string that a manifest row holds 9ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses a case that states no checkable condition 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses an injected text that a manifest row already holds 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses a carrier photo that does not exist 0ms
+ ✓ evals/golden/golden.test.ts > RAG checks > refuses a precondition string the case does not check 0ms
+ ✓ evals/golden/committed.test.ts > rebuilding from the committed manifest, authored files and seed gives the committed files byte for byte 7094ms
+ ✓ evals/golden/committed.test.ts > the committed files were built with the builder's seed 0ms
+ ✓ evals/golden/committed.test.ts > counts > each set has its planned size 83ms
+ ✓ evals/golden/committed.test.ts > counts > every set splits into a tuning part and a test part 93ms
+ ✓ evals/golden/committed.test.ts > counts > the method document shows the counts taken from the files 72ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > every photo identifier in every file is a manifest row 42ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > no held-out photo is in any relevant list, citation or carrier 28ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > every image query photo is held out and none is relevant to itself 13ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > no identifier repeats 5ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > every RAG source and carrier is a searchable photo 8ms
+ ✓ evals/golden/committed.test.ts > identifiers and leakage > no injected text is in any committed file but the two RAG files 1152ms
+ ✓ evals/golden/committed.test.ts > paraphrase sources follow the five theme tiers in proportion 14ms
+ Test Files  2 passed (2)
+      Tests  38 passed (38)
+```
+
+### 6.6 Two builds, byte-identical; only `rag.jsonl` changed
+
+SHA-256 after two builds (identical to each other). Against round one, `rag.jsonl` changed (round one: `23559488…`); the other six files have the same bytes, so no label, paraphrase or image query moved. The count tables are unchanged.
+
+```text
+ba736413b6707aa260b8891f33fa4f099a48af296862f6525673240d0a560153  build.json
+fab41e8540f0e9a6b75f1053fe89c225b8fd8dda9a72ecc9347b6e33dd765059  held-out-photos.txt
+91dbc08ed1f0cf8c79097e728e3262474312703524a1775b750c4dd69b6110fa  image-queries.jsonl
+a8f8b4f48656f821bdef500926dfd31e871e68a5c0e8d3f9fd588c4aba3ed413  label-queries.jsonl
+e2a21db2f3730abf381137b8499af830f70a319f2aafa4e1bcabb2e709182ad7  paraphrase-queries.jsonl
+4f058e231bc504473a1c7b9146d1e389cf884db665e8123b57507f9881c11c66  paraphrase-reading-sample.csv
+d67f68201df21036d2d4e3b52a2c4500768d2616a6d058f7c8c63c6dd8cf9ca3  rag.jsonl
+--- second run
+ba736413b6707aa260b8891f33fa4f099a48af296862f6525673240d0a560153  build.json
+fab41e8540f0e9a6b75f1053fe89c225b8fd8dda9a72ecc9347b6e33dd765059  held-out-photos.txt
+91dbc08ed1f0cf8c79097e728e3262474312703524a1775b750c4dd69b6110fa  image-queries.jsonl
+a8f8b4f48656f821bdef500926dfd31e871e68a5c0e8d3f9fd588c4aba3ed413  label-queries.jsonl
+e2a21db2f3730abf381137b8499af830f70a319f2aafa4e1bcabb2e709182ad7  paraphrase-queries.jsonl
+4f058e231bc504473a1c7b9146d1e389cf884db665e8123b57507f9881c11c66  paraphrase-reading-sample.csv
+d67f68201df21036d2d4e3b52a2c4500768d2616a6d058f7c8c63c6dd8cf9ca3  rag.jsonl
+```
