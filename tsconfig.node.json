@@ -16,5 +16,11 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "eslint-rules", "ingest"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "eslint-rules",
+    "ingest",
+    "evals"
+  ]
 }

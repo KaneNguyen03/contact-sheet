@@ -22,6 +22,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `src/`: the React single-page application, served as Workers static assets.
 - `eslint-rules/`: local ESLint rules.
 - `ingest/`: the offline dataset ingestion script (`npm run ingest`).
+- `evals/golden/`: the golden dataset builder (`npm run golden`), its written inputs (`authored/`) and the files it builds (`data/`).
 - `docs/`: all documentation.
 
 ## Rules for every pull request
