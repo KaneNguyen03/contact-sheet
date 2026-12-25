@@ -38,6 +38,16 @@ Two rows from the reviews are not routes here. G10: `tsc` does not honour `@TS-I
 
 On this branch every planted bypass fails `npm run lint`, through `local/no-comments` in the second pass, or through `ban-ts-comment` in the first (G11). `npm run typecheck` alone still exits 0 where `tsc` honours a pragma; `AGENTS.md` rule 2 says so.
 
+### One more route, beyond the reviews
+
+The reviews' second route (B2) is a folder that ESLint ignores and `tsc` reads. ESLint skips `node_modules/` at any depth by default, and `tsc` reads a file in a nested one once another file imports it. The row was planted as `src/node_modules/hidden.ts` (force-added: `git add -f --dry-run` accepts it) with `// @ts-nocheck` above `hidden: number = "not a number"`, plus `src/hidden-entry.ts` that re-exports it. Without the pragma, `tsc -b` exits 2 with `src/node_modules/hidden.ts(1,14): error TS2322`.
+
+| Row | Planted                                                                         | `main`: lint / types / test    | This branch: lint / types / test |
+| --- | ------------------------------------------------------------------------------- | ------------------------------ | -------------------------------- |
+| G15 | `src/node_modules/hidden.ts` with `// @ts-nocheck` above a type error, imported | 0 / 0 / 0 (`Tests 216 passed`) | 0 / 0 / 1                        |
+
+On `main` all three jobs pass. On this branch `lint` and `typecheck` still pass, and `test` fails: the ported test "lints every source file …" reports `+ "src/node_modules/hidden.ts"`. On this branch only `npx vitest run eslint-rules` ran for the test column; its failure is enough to fail `npm test`.
+
 ### Through ESLint, form by form
 
 Each form went through `ESLint.lintText` with the repository's configuration: on `main` the one pass, on this branch both passes. A form passes when no pass reports an error. `rule-not-found` is ESLint's "Definition for rule … was not found"; `unused-directive` is the main pass's report of an unused disable directive or inline config.
@@ -212,5 +222,6 @@ None. Both passes exit 0 over the repository: the no-comments pass reads 58 file
 ## Limits
 
 - The reviews' rows were moved to this repository's paths, not run on countersign-desk's. G11 has no re-export: `tsc` reads every file under `src/` without one.
+- G15 is caught by `test`, not by `lint`. The coverage test sees only the files on disk when it runs, so it catches a force-added file, which every checkout holds, but cannot see a folder that does not exist yet.
 - The forms in the second table went through `ESLint.lintText` with the repository's configuration, not through `npm run lint`; the rows in the first table went through the real scripts.
 - `npm run typecheck` alone still honours `@ts-ignore` and `@ts-nocheck`. The refusal holds while `main` requires `lint`.
