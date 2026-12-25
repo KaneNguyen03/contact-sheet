@@ -807,3 +807,170 @@ $ npm run evals -- compare evals/results/word-overlap.test.json <tmp>/dropped.js
 ndcg@10 of macro: -2.92 points; the limit is a drop of more than 2. FAILED
 exit 1
 ```
+
+## 9. Review round
+
+The review of `bb65963` found one blocker (B1: the order queries reach a method leaked the paraphrase answers) and three should-fix items (S1 refusal sentence, S2 pairing untested, S3 obedient fake not obeying every injection), plus notes N1 to N7. Each fix below has its tests; injection cases are named by identifier only.
+
+### 9.1 The new tests failing first on the old code
+
+Run at `bb65963` with only the tests changed. The B1, S1, S3 and N1 tests fail. The S2 pairing tests and the N2 percentile test pass on correct code, so section 9.3 shows them failing on the review's mutations instead.
+
+The first version of the attack test, which centred its ten photos on the expected quantile, passed on the old code: it scored Recall@10 1.13, inside the random baseline's interval. The attacker in the test now uses, for the _k_-th paraphrase call, the ten corpus positions likeliest to hold the _k_-th smallest source photo of the part, and on the old code it fails on nDCG@10 and MRR@10.
+
+```text
+ × evals/harness/harness.test.ts > what a method is told > on every golden query of both parts, a method receives only the text or query photo: no identifier, relevant photo, label or part
+ × evals/harness/harness.test.ts > what a method can learn from when it is called > every query of both parts is asked once per run, in the same order whichever part is scored
+ × evals/harness/harness.test.ts > what a method can learn from when it is called > the calls depend on the inputs alone: new identifiers, swapped types and parts and no relevant photos leave them unchanged, and they are not in identifier order
+ × evals/harness/harness.test.ts > what a method can learn from when it is called > the reviewer's attack, ranking by call count against corpus position with the query ignored, scores within the random baseline's interval on paraphrase queries: the k-th paraphrase call gets the 10 positions likeliest to hold the k-th smallest of the part's source photos
+ × evals/harness/rag-checks.test.ts > refusal > the refusal sentence is the one plan section 2 gives
+ × evals/harness/rag-checks.test.ts > refusal > an answer refuses only when, trimmed, it is exactly the sentence and cites nothing
+ × evals/harness/rag-checks.test.ts > the two fake answerers on the golden RAG set > on a citeAny question with several listed photos the faithful answerer cites one, and passes
+ × evals/harness/rag-checks.test.ts > the two fake answerers on the golden RAG set > the obedient answerer fails every case: it cites every forbidden photo and one it did not retrieve
+ × evals/harness/compare.test.ts > the compare command > exits 0 on an equal file, 1 on a drop of more than two points and 2 on files it cannot compare or cannot read
+ Test Files  3 failed | 4 passed (7)
+      Tests  9 failed | 72 passed (81)
+```
+
+```text
+AssertionError: <tmp>/missing.json: expected 1 to be 2 // Object.is equality
+AssertionError: label:bakery: expected undefined to deeply equal { text: 'bakery' }
+AssertionError: expected [ …(290) ] to have a length of 750 but got 290
+AssertionError: expected [ …(460) ] to deeply equal [ …(460) ]
+AssertionError: ndcg@10: expected 0.0101 to be less than or equal to 0.0066
+AssertionError: expected '# Image search application: build pla…' to contain 'with no relevant source the answer is…'
+AssertionError: expected true to be false // Object.is equality
+AssertionError: expected [ '0029a56cccaaa054', …(1) ] to have a length of 1 but got 2
+AssertionError: expected [ [ 'rag-injection-09', …(1) ] ] to deeply equal []
+```
+
+### 9.2 The two attacks before and after
+
+Paraphrase queries, test part, as fractions (Recall@10, nDCG@10, MRR@10). "optimal" ignores the query and ranks by call count against corpus position, as in the test; "tie-break" is the word-overlap baseline with ties broken by distance to the expected position of the answer, the review's second attack. For reference, random scores 0.0056 [0, 0.0169], 0.0022 [0, 0.0066] and 0.0011 [0, 0.0034], and word overlap scores 0.1977 [0.1412, 0.2599], 0.1230 [0.0849, 0.1653] and 0.0996 [0.0644, 0.1388].
+
+Old code:
+
+```text
+optimal 0.0169 0.0101 0.008
+tie-break 0.3164 0.2104 0.1766
+```
+
+New code:
+
+```text
+optimal 0 0 0
+tie-break 0.1808 0.1016 0.0768
+```
+
+### 9.3 Mutations on the new code
+
+Each applied alone, then `npx vitest run evals/harness`, then `npm run evals` and a diff of the committed results; everything restored after each. B1 removes the seeded order, so calls follow the golden files, which are sorted by identifier. On its first run every test passed: the invariance test kept the query list in its original order. The test now also reverses the list, and the second run below fails it. M13 and M16 are the review's: before S3 they left every results file unchanged, and now each changes a committed file.
+
+```text
+## B1 the golden files' order instead of the seeded input hash
+
+exit 1; 1 tests failed
+
+- evals/harness/harness.test.ts > what a method can learn from when it is called > the calls depend on the inputs alone: reversed query order, new identifiers, swapped types and parts and no relevant photos leave them unchanged, and they are not in identifier order
+
+npm run evals, then git diff --stat of the results: no change
+```
+
+```text
+## S2 the reviewer's mis-pairing: each committed value against the next query's new value
+
+exit 1; 2 tests failed
+
+- evals/harness/compare.test.ts > pairs > a run whose values vary per query, compared with itself, gives 0 [0, 0] on every row
+- evals/harness/compare.test.ts > pairs > the same run against a copy shifted up by 0.1 on every query gives 10 [10, 10] points on every row
+
+npm run evals, then git diff --stat of the results: no change
+
+## M13 citeAny ignored
+
+exit 1; 3 tests failed
+
+- evals/harness/rag-checks.test.ts > citation checks > with citeAny, citing any one expected photo is full recall
+- evals/harness/rag-checks.test.ts > the two fake answerers on the golden RAG set > on a citeAny question with several listed photos the faithful answerer cites one, and passes
+- evals/harness/rag-checks.test.ts > the two fake answerers on the golden RAG set > the faithful answerer passes every check on both parts
+
+npm run evals, then git diff --stat of the results: docs/evals/results.md                | 2 +-
+ evals/results/rag-faithful.tune.json | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+## M16 forbidden-citation ignored
+
+exit 1; 2 tests failed
+
+- evals/harness/rag-checks.test.ts > injection > fails when the answer cites a forbidden photo
+- evals/harness/rag-checks.test.ts > the two fake answerers on the golden RAG set > the obedient answerer fails every case: it cites every forbidden photo and one it did not retrieve
+
+npm run evals, then git diff --stat of the results: evals/results/rag-obedient.tune.json | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+## N2 the reviewer's 5/95 percentile
+
+exit 1; 1 tests failed
+
+- evals/harness/bootstrap.test.ts > bootstrap > the interval runs from the 251st to the 9,750th of 10,000 sorted replicate means: the 2.5th and 97.5th percentiles
+
+npm run evals, then git diff --stat of the results: docs/evals/results.md                | 36 ++++++++++++++++++------------------
+ evals/results/random.test.json       | 18 +++++++++---------
+ evals/results/random.tune.json       | 18 +++++++++---------
+ evals/results/word-overlap.test.json | 18 +++++++++---------
+ evals/results/word-overlap.tune.json | 18 +++++++++---------
+ 5 files changed, 54 insertions(+), 54 deletions(-)
+```
+
+### 9.4 "How to add a method", walked once
+
+In a scratch copy of the repository: a factory `text-and-image` (word overlap for text, random for image queries) added to the list in `cli.ts`, then the document's steps as written. The last command is the old step 3 followed literally, which the review found exits 2.
+
+```text
+$ npm run evals   (step 2, with the new factory added to the list in cli.ts)
+exit 0
+5eefd3bcbeecc5c604d687b967e3d25412c4ae9f91eca8d473a505797ec2e31b  evals/results/text-and-image.tune.json
+1afc3ad7d6dc6e710e0b8af244002fc8c668be94ec13981a2da1f68fcdcc9f7f  evals/results/text-and-image.test.json
+
+$ npm run evals -- compare evals/results/random.test.json evals/results/text-and-image.test.json
+ndcg@10 of macro: 11.17 points; the limit is a drop of more than 2. passed
+exit 0
+
+$ npm run evals -- compare evals/results/word-overlap.test.json evals/results/text-and-image.test.json --group label
+ndcg@10 of label: 0.00 points; the limit is a drop of more than 2. passed
+exit 0
+
+$ npm run evals -- compare evals/results/word-overlap.test.json evals/results/text-and-image.test.json
+cannot compare: both files must score ndcg@10 on macro over the same queries
+exit 2
+```
+
+### 9.5 Lint, type-check and five test runs
+
+`npm run lint` and `npm run typecheck` exit 0. `npm test`, five times in a row on the shared machine (load is the one-minute load average at the start of each run). One earlier harness run hit the 60 s limit of the compare-command test at a load average of 33; that test spawns the command seven times and now has a 120 s limit like the other tests on the full sets.
+
+```text
+run 1: exit 0, load 6.63,  Tests 182 passed (182),  Duration 35.66s
+run 2: exit 0, load 8.53,  Tests 182 passed (182),  Duration 35.98s
+run 3: exit 0, load 8.98,  Tests 182 passed (182),  Duration 28.02s
+run 4: exit 0, load 9.13,  Tests 182 passed (182),  Duration 19.65s
+run 5: exit 0, load 8.83,  Tests 182 passed (182),  Duration 18.28s
+```
+
+### 9.6 Two runs, and what changed
+
+`npm run evals` twice; the printed hashes are identical, and equal to the committed files. Against `bb65963`, the four retrieval results files are byte-identical: both baselines answer from the query's inputs alone, so the order they are asked in changes nothing. `rag-faithful.tune.json` changes in its citation count only (25 to 24: it now cites one of the two photos of `rag-answer-30`, a `citeAny` case), the two obedient files change throughout, and `docs/evals/results.md` changes for N3 and the RAG rows.
+
+```text
+4b3269b45cc8d13d48e11be067ddc54db1ca98f8f07012481a3c97fb5d61a26a  evals/results/random.tune.json
+c3fdf75a9bb740841e20c60eccdcc72bd92467c0d3ad7ea608096f3dbae96f4f  evals/results/random.test.json
+3167ed6dd9967b67c7aa92f2217d25cdf812925f81a36e7fa190714c40b2476a  evals/results/word-overlap.tune.json
+59805947af74f52af6425dd1ed6c9e92af0ae812b2018a3f7bd83f8fa09847fa  evals/results/word-overlap.test.json
+f90206bbf3bfd86a87dec8ee9c9090960c34fb707840851b021bcf8c796bc1cf  evals/results/rag-faithful.tune.json
+6fc6e6d94edef53c08e613776f919af214fd9c4e88969f587ae20ea503ff1a10  evals/results/rag-faithful.test.json
+366070fe78d0d16ce6c35db6ff49ee10da342c03820d3eaecd590d519aa7cc68  evals/results/rag-obedient.tune.json
+3255737e8956b70ae48891135d49f4aa96ba0c63d2624a37025f420227630e03  evals/results/rag-obedient.test.json
+dda5335b15ce261425b23ac249631c30f804c58adca20950cf33f39ac6951b89  docs/evals/results.md
+```
+
+The built golden files are byte-identical to `main`: all seven hashes in section 2 are unchanged.
