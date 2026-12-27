@@ -23,6 +23,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - Answers: no language model is called anywhere. The RAG checks have only run against two fake answerers.
 - Labels for the 50 hand-checked queries. Labelling waits for vector search, because today's pool comes from the two baselines and is mostly noise.
 - The platform spike (entry 4): the embedding model's retrieval quality, latency and CPU time on Workers are unknown.
+- The application's pages beyond its name: the gallery and photo page, `/evals`, `/status` and the attribution page each photo's licence asks for (entries 6, 18, 24 and 31); end-to-end tests, tracing and the budget guard (entries 7, 22 and 24).
 - A database, stored images, sign-in, uploads, comments and moderation. Nothing is deployed.
 
 ## How it works
@@ -41,7 +42,7 @@ The ingest picks photos by their verified labels in five themed tiers, drops eve
 
 ## What is measured
 
-Only the baselines. Test part, points out of 100, the mean and its 95% bootstrap interval:
+Only the baselines. Points out of 100, the mean and its 95% bootstrap interval; rows 1 and 2 are the test part, rows 3 and 4 cover both parts:
 
 | Measure                           | Value                                         | Sample                                  | File                                                             |
 | --------------------------------- | --------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------- |
@@ -77,6 +78,6 @@ npm run evals
 ## Licences
 
 - Code: [MIT](LICENSE).
-- Photos: each listed by Open Images as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by the author its manifest row names; Open Images gives no warranty on any photo's licence. `npm run ingest` downloads them; only the 29 photo files the mock-ups use are in the repository, credited in [CREDITS.md](docs/design/mockups/CREDITS.md). [data/README.md](docs/data/README.md#attribution-the-application-must-show) gives the credit line each photo needs.
+- Photos: each listed by Open Images as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by the author its manifest row names; Open Images gives no warranty on any photo's licence. `npm run ingest` downloads them. The repository holds only the 29 the mock-ups use, credited in [CREDITS.md](docs/design/mockups/CREDITS.md), and three more inside two screenshots of the labelling page, credited in [`docs/qa/entry-10/CREDITS.md`](docs/qa/entry-10/CREDITS.md). [data/README.md](docs/data/README.md#attribution-the-application-must-show) gives the credit line each photo needs.
 - Captions (Localized Narratives) and labels (Open Images V7): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Google LLC.
 - Fonts: Be Vietnam Pro and IBM Plex Mono under the SIL Open Font License, each with its licence text in `src/styles/fonts/`.
