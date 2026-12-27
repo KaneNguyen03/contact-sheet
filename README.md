@@ -28,9 +28,8 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 ## How it works
 
 ```mermaid
-flowchart LR
-  OI[Open Images V7] --> ING[ingest] --> MAN[manifest]
-  MAN --> GB[golden builder]
+flowchart TB
+  ING[ingest: Open Images V7 to manifest] --> GB[golden builder]
   AU[written paraphrases and RAG cases] --> GB
   GB --> H[eval harness]
   B[random and word-overlap baselines] --> H
