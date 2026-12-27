@@ -4,17 +4,17 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/03-home-1440-dark.png">
-  <img src="docs/design/screenshots/02-home-1440-light.png" width="480" alt="Mock-up of the home page: a search box that takes words, a photo or both, a film strip of grill photos, and a grid of street-food photos with the label each matched on.">
+  <img src="docs/design/screenshots/02-home-1440-light.png" width="360" alt="Mock-up of the home page: a search box that takes words, a photo or both, a film strip of grill photos, and a grid of street-food photos with the label each matched on.">
 </picture>
 
-<sub>A mock-up of the home page, approved in plan entry 2; the application does not draw it yet. The photos in it are CC BY 2.0, credited in <a href="docs/design/mockups/CREDITS.md">CREDITS.md</a>.</sub>
+<sub>A mock-up of the home page, approved in plan entry 2; the application does not draw it yet. Its photos are CC BY 2.0, credited in <a href="docs/design/mockups/CREDITS.md">CREDITS.md</a>.</sub>
 
 ## What works today
 
-- **The dataset.** 4,000 photos from Open Images V7, each with a human caption from Localized Narratives and its human-verified labels. [`manifest.jsonl`](docs/data/manifest.jsonl) holds one row per photo with its author, licence, source links, caption, labels and SHA-256, and a test fails on a row that lacks an attribution field, a caption or a label name.
-- **The golden set.** 300 label queries, 300 paraphrased known-item queries, 150 image queries and 65 RAG cases (40 answerable, 10 unanswerable, 15 prompt injections), built from the manifest, two files a language model wrote, and a recorded seed. The 150 query photos are held out, so the searchable collection is 3,850 photos.
-- **The eval harness.** Recall@10, nDCG@10 and MRR@10 with 95% bootstrap intervals, two baselines, deterministic RAG checks, and a command that compares two results files with a paired interval. CI runs it and fails when a regenerated results file differs from the committed one.
-- **The hand-checked set's tools.** 50 queries written as a visitor would type them, 5 of them in Vietnamese and 20 with a query photo; pooling of every method's first ten results; a labelling page in one HTML file that needs no server or network; and the ingest of its labels.
+- **The dataset.** 4,000 photos from Open Images V7, each with a human caption from Localized Narratives and its human-verified labels. [`manifest.jsonl`](docs/data/manifest.jsonl) holds one row per photo with its author, licence, links, caption, labels and SHA-256; a test fails on a row without an attribution field, a caption or a label name.
+- **The golden set.** 300 label queries, 300 paraphrased known-item queries, 150 image queries and 65 RAG cases (40 answerable, 10 unanswerable, 15 prompt injections), built from the manifest, two files a language model wrote, and a recorded seed. The 150 query photos are held out, so 3,850 photos are searchable.
+- **The eval harness.** Recall@10, nDCG@10 and MRR@10 with 95% bootstrap intervals, two baselines, deterministic RAG checks, and a command that compares two results files with a paired interval. CI fails when a regenerated results file differs from the committed one.
+- **The hand-checked set's tools.** 50 queries written as a visitor would type them, 5 in Vietnamese and 20 with a query photo; pooling; a labelling page in one HTML file that needs no server; and the ingest of its labels.
 - A Cloudflare Worker that answers `/api/health`, and a page that shows the application's name.
 
 ## Not built yet
@@ -40,7 +40,7 @@ flowchart LR
   H --> P[pool] --> LP[labelling page] --> LI[label ingest]
 ```
 
-The offline ingest picks photos by their verified labels in five themed tiers, drops every photo labelled with a face, a child or another excluded class, downloads the rest from the dataset's mirror and writes the manifest. The golden builder turns the manifest into eval sets. The harness runs every registered method over them with one seed and writes results files that hold no date, so two runs give the same bytes.
+The ingest picks photos by their verified labels in five themed tiers, drops every photo labelled with a face, a child or another excluded class, and downloads the rest from the dataset's mirror. The harness runs every registered method with one seed and writes results files that hold no date, so two runs give the same bytes.
 
 ## What is measured
 
@@ -64,7 +64,7 @@ Not measured: any real search method, any answer from a language model, quality 
 
 ## Run the checks
 
-Needs Node 26 and npm.
+Needs Node 26 and npm. `npm run evals` rewrites `evals/results/` and `docs/evals/results.md`, and `git diff` should then show nothing.
 
 ```sh
 npm ci
@@ -75,13 +75,11 @@ npm run build
 npm run evals
 ```
 
-`npm run evals` rewrites `evals/results/` and `docs/evals/results.md`; `git diff` should then show nothing. [AGENTS.md](AGENTS.md) lists the commands and the rules every pull request follows, [docs/README.md](docs/README.md) indexes the documents, and section 7 of the [plan](docs/plan.md) lists the entries.
+[AGENTS.md](AGENTS.md) lists the commands and the rules every pull request follows, [docs/README.md](docs/README.md) indexes the documents, and section 7 of the [plan](docs/plan.md) lists the entries.
 
 ## Licences
 
 - Code: [MIT](LICENSE).
-- Photos: each listed by Open Images as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by the author its manifest row names; Open Images gives no warranty on any photo's licence. The collection's files are not in the repository: `npm run ingest` downloads them. The 29 photos the mock-ups use are, credited in [CREDITS.md](docs/design/mockups/CREDITS.md).
+- Photos: each listed by Open Images as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by the author its manifest row names; Open Images gives no warranty on any photo's licence. `npm run ingest` downloads them; only the 29 photo files the mock-ups use are in the repository, credited in [CREDITS.md](docs/design/mockups/CREDITS.md). [data/README.md](docs/data/README.md#attribution-the-application-must-show) gives the credit line each photo needs.
 - Captions (Localized Narratives) and labels (Open Images V7): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Google LLC.
 - Fonts: Be Vietnam Pro and IBM Plex Mono under the SIL Open Font License, each with its licence text in `src/styles/fonts/`.
-
-[data/README.md](docs/data/README.md#attribution-the-application-must-show) gives the credit lines the application must show.
