@@ -29,15 +29,13 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 
 ```mermaid
 flowchart LR
-  OI[Open Images V7 and Localized Narratives] --> ING[ingest]
-  ING --> MAN[manifest: 4,000 photos]
+  OI[Open Images V7] --> ING[ingest] --> MAN[manifest]
   MAN --> GB[golden builder]
   AU[written paraphrases and RAG cases] --> GB
-  GB --> SETS[label, paraphrase, image and RAG sets]
-  SETS --> H[eval harness]
+  GB --> H[eval harness]
   B[random and word-overlap baselines] --> H
   H --> R[results files]
-  H --> P[pool] --> LP[labelling page] --> LI[label ingest]
+  H --> P[pool and labelling page]
 ```
 
 The ingest picks photos by their verified labels in five themed tiers, drops every photo labelled with a face, a child or another excluded class, and downloads the rest from the dataset's mirror. The harness runs every registered method with one seed and writes results files that hold no date, so two runs give the same bytes.
