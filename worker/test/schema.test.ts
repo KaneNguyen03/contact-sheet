@@ -151,12 +151,13 @@ describe("the schema keeps a wrong row out on its own", () => {
     const accepted: string[] = [];
     for (const [table, column, where] of updates) {
       for (const tail of tails) {
-        const attempt = run(
+        const changed = await run(
           `UPDATE ${table} SET ${column} = ${column} || ${tail} WHERE ${where}`,
+        ).then(
+          (result) => result.meta.rows_written,
+          () => 0,
         );
-        if (await attempt.then(() => true).catch(() => false)) {
-          accepted.push(`${table}.${column} with ${tail}`);
-        }
+        if (changed) accepted.push(`${table}.${column} with ${tail}`);
       }
     }
     expect(accepted).toEqual([]);
