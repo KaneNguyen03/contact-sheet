@@ -201,13 +201,13 @@ Each fault was planted by a script that changed one snippet, ran the named tests
 
 ## Gates
 
-After `npm ci` of the lock file, on the code of this pull request:
+After `npm ci` of the lock file, on the code of the review round (`308f5f0`, whose only later change is this section):
 
-| Command             | End                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `npm run lint`      | "All matched files use Prettier code style!", exit 0                                       |
-| `npm run typecheck` | "Types at worker-configuration.d.ts are up to date.", exit 0                               |
-| `npm run build`     | "built in 1.32s", exit 0; script 243.38 kB (76.18 kB gzip), styles 21.69 kB (4.52 kB gzip) |
-| `npm run evals`     | exit 0; `git status` then shows nothing, so the committed results are unchanged            |
+| Command             | End                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `npm run lint`      | exit 0 in 240 s                                                                         |
+| `npm run typecheck` | exit 0 in 107 s                                                                         |
+| `npm run build`     | exit 0 in 23 s; script 245.08 kB (76.59 kB gzip), styles 21.66 kB (4.52 kB gzip)        |
+| `npm run evals`     | exit 0 in 17 s; `git status` then shows nothing, so the committed results are unchanged |
 
-`npm test` ran three times on the head of the pull request, after this log was committed; the end of each run is in the pull request's comment named "logs", and CI ran `lint`, `types`, `test` and `evals` on the same head.
+The first round's gates on `6bef49c` passed the same way. `npm test` ran three times on the head of the pull request, after this log was committed; the end of each run is in the pull request's comment named "logs", and CI ran `lint`, `types`, `test` and `evals` on the same head.
