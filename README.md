@@ -15,7 +15,8 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - **The golden set.** 300 label queries, 300 paraphrased known-item queries, 150 image queries and 65 RAG cases (40 answerable, 10 unanswerable, 15 prompt injections), built from the manifest, two files a language model wrote, and a recorded seed. The 150 query photos are held out, so 3,850 photos are searchable.
 - **The eval harness.** Recall@10, nDCG@10 and MRR@10 with 95% bootstrap intervals, two baselines, deterministic RAG checks, and a command that compares two results files with a paired interval. CI fails when a regenerated results file differs from the committed one.
 - **The hand-checked set's tools.** 50 queries written as a visitor would type them, 5 in Vietnamese and 20 with a query photo; pooling; a labelling page in one HTML file that needs no server; and the ingest of its labels.
-- A Cloudflare Worker that answers `/api/health`, and a page that shows the application's name.
+- **The database and the pictures behind an API.** A D1 schema whose checks, foreign keys and triggers refuse a wrong row on their own, a seed that puts the 3,850 searchable photos into D1 and their pictures into R2 (26,738 rows written; a second run writes nothing), and a read-only API: gallery pages with filters and counts, one photo with its attribution, and the pictures with caching, conditional and range requests. It runs on the local `workerd` runtime; no Cloudflare account is used yet. [data-model.md](docs/data-model.md)
+- A page that shows the application's name.
 
 ## Not built yet
 
@@ -24,7 +25,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - Labels for the 50 hand-checked queries. Labelling waits for vector search, because today's pool comes from the two baselines and is mostly noise.
 - The platform spike (entry 4): the embedding model's retrieval quality, latency and CPU time on Workers are unknown.
 - The application's pages beyond its name: the gallery and photo page, `/evals`, `/status` and the attribution page each photo's licence asks for (entries 6, 18, 24 and 31); end-to-end tests, tracing and the budget guard (entries 7, 22 and 24).
-- A database, stored images, sign-in, uploads, comments and moderation. Nothing is deployed.
+- Sign-in, uploads, comments and moderation. Nothing is deployed.
 
 ## How it works
 

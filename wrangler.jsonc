@@ -4,8 +4,24 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-17",
   "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "contact-sheet",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PICTURES",
+      "bucket_name": "contact-sheet-pictures",
+    },
+  ],
 }

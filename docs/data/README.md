@@ -1,6 +1,6 @@
 # Photo dataset
 
-Contact Sheet shows 4,000 photos of street food and street-food dishes from Open Images V7, each with a human caption from Localized Narratives and the human-verified labels Open Images gives it. The ingestion script in [`ingest/`](../../ingest) selects them, downloads and resizes them, and writes [`manifest.jsonl`](manifest.jsonl): one row per photo with everything needed to credit its author and trace it to its source.
+Contact Sheet holds 4,000 photos of street food and street-food dishes from Open Images V7, each with a human caption from Localized Narratives and the human-verified labels Open Images gives it. The ingestion script in [`ingest/`](../../ingest) selects them, downloads and resizes them, and writes [`manifest.jsonl`](manifest.jsonl): one row per photo with everything needed to credit its author and trace it to its source. The gallery shows 3,850 of them: the other 150 are held out as image queries ([golden.md](../evals/golden.md#the-searchable-collection-is-3850-photos)), and the seed of plan entry 5 leaves them out ([data-model.md](../data-model.md)).
 
 ## Source
 
@@ -191,7 +191,7 @@ When a rights holder asks for a photo to be removed:
 3. Run `photos`. It drops every manifest row that is no longer among the first 4,000 candidates and downloads the next candidate to keep 4,000.
 4. Delete the photo's file, `<data folder>/photos/<imageId>.jpg`.
 5. Run `verify` and copy the manifest to `docs/data/manifest.jsonl`.
-6. Drop the photo from every index built from the manifest: its database rows, its stored image, its vectors in both namespaces, its keyword index entry and any golden dataset query that uses it. The entries that build those indexes (plan entries 5, 8 and 12) must keep this path working.
+6. Drop the photo from every index built from the manifest: its database rows, its stored image, its vectors in both namespaces, its keyword index entry and any golden dataset query that uses it. The entries that build those indexes (plan entries 5, 8 and 12) must keep this path working. For the database rows and the stored pictures, `npm run seed -- --data <data folder>` does it: it removes every photo no longer in the manifest ([data-model.md](../data-model.md#the-seed)).
 
 ## Not verified
 
