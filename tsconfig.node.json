@@ -21,7 +21,9 @@
     "vitest.config.ts",
     "eslint-rules",
     "ingest",
-    "evals"
+    "evals",
+    "seed",
+    "worker/test"
   ],
   "exclude": ["evals/hand/page.ts"]
 }
