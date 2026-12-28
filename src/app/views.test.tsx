@@ -22,6 +22,7 @@ const frame = (index: number): Frame => ({
 const filters = [
   { slug: "all", name: "All", count: 3850 },
   { slug: "skewer", name: "Skewer", count: 1 },
+  { slug: "market", name: "Market", count: 87 },
 ];
 
 const ready = (
@@ -104,7 +105,12 @@ describe("the gallery's markup", () => {
   it("has one h1, the count from the API, and no box that takes words", () => {
     const html = gallery(ready(frames, "c1"));
     expect(count(html, /<h1\b/g)).toBe(1);
-    expect(html).toContain(">3,850</span> photos of");
+    expect(html).toContain('<span class="total">3,850</span> photos of');
+    expect(
+      gallery({ ...ready([], null), status: "loading", filters: [] }),
+    ).toContain(
+      '<span class="total total-pending" aria-hidden="true">0,000</span> photos of',
+    );
     expect(html).not.toContain("4,000");
     expect(html).not.toMatch(/<input|<form|<textarea/u);
     expect(html).toContain("Search is being built.");
@@ -224,6 +230,66 @@ describe("the gallery's markup", () => {
   });
 });
 
+describe("the gallery's words for each state", () => {
+  const live = (html: string) =>
+    /<p class="visually-hidden" role="status" aria-atomic="true">([^<]*)<\/p>/u.exec(
+      html,
+    )?.[1];
+
+  it("stands one live region in the page in every state, and says each page and each filter's result once", () => {
+    expect(live(gallery({ ...ready([], null), status: "loading" }))).toBe(
+      "Loading frames 001–018.",
+    );
+    expect(live(gallery(ready(frames, "c1")))).toBe(
+      "18 of 3,850 frames shown.",
+    );
+    expect(live(gallery(ready([frame(1)], null, "skewer")))).toBe(
+      "Skewer: 1 of 1 frames shown.",
+    );
+    expect(live(gallery({ ...ready(frames, "c1"), more: "loading" }))).toBe(
+      "Loading frames 019–036.",
+    );
+    expect(
+      live(
+        gallery({
+          ...ready(frames, "c1"),
+          more: "failed",
+          moreFailure: "offline",
+        }),
+      ),
+    ).toBe("Frames 019–036 did not load. You seem to be offline.");
+    expect(
+      live(
+        gallery({ ...ready([], null), status: "failed", failure: "server" }),
+      ),
+    ).toBe(
+      "The collection could not be loaded. The gallery had a problem on its side.",
+    );
+    expect(live(gallery(ready([], null)))).toBe(
+      "No frames carry this label yet.",
+    );
+    const all = gallery(ready(frames, "c1"));
+    expect(count(all, /role="status"/g)).toBe(1);
+    expect(count(all, /role="alert"/g)).toBe(0);
+  });
+
+  it("caps the next page's range at the filter's count, hides skeletons from screen readers, and numbers the strip as the grid does", () => {
+    const market = Array.from({ length: 72 }, (_, index) => frame(index));
+    expect(gallery(ready(market, "c4", "market"))).toContain(
+      "Show frames 073–087",
+    );
+    const loading = gallery({ ...ready(frames, "c1"), more: "loading" });
+    expect(loading).toContain(
+      '<ul class="sheet sheet-home" aria-hidden="true">',
+    );
+    const strip = gallery(ready(frames, "c1"));
+    expect(strip).toContain('<span class="frame-number">013</span>');
+    expect(strip).toContain('<span class="frame-tag">▸13A</span>');
+    expect(strip).not.toContain(">21<");
+    expect(strip).toContain("with labels people checked.");
+  });
+});
+
 describe("the photo page's markup", () => {
   it("gives the credit line the licence asks for, with real links, and one h1", () => {
     const html = photoPage(photo());
@@ -310,7 +376,8 @@ describe("the shell", () => {
     expect(html).toContain('<nav class="nav" aria-label="Main">');
     expect(html).toContain('<main id="main" tabindex="-1">');
     expect(html).toContain('<footer class="site-footer">');
-    expect(html).toContain("You are offline.");
+    expect(html).toContain('<p class="offline-banner" role="status">');
+    expect(html).toContain("You are offline. What is on the page stays.</p>");
     expect(html).toContain("Nothing is at this address.");
     expect(count(html, /<h1\b/g)).toBe(1);
   });

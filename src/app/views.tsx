@@ -2,7 +2,7 @@ import type { MouseEvent, ReactNode } from "react";
 import type { Failure, Filter, Frame, Photo } from "./api";
 import type { GalleryState } from "./gallery";
 import { galleryHref, photoHref } from "./route";
-import { count, creditText, describe, frameNumber } from "./text";
+import { count, creditText, describe, frameNumber, titleOf } from "./text";
 
 export type Open = (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 
@@ -122,8 +122,7 @@ export function Shell({
       {online ? null : (
         <p className="offline-banner" role="status">
           <Icon name="offline" />
-          You are offline. What is on the page stays; new frames load when you
-          are back online.
+          You are offline. What is on the page stays.
         </p>
       )}
       <main id="main" tabIndex={-1}>
@@ -237,7 +236,8 @@ const range = (from: number, to: number) =>
   `${frameNumber(from - 1)}–${frameNumber(to - 1)}`;
 
 function Strip({ frames }: { frames: readonly Frame[] }) {
-  const shown = frames.length >= 18 ? frames.slice(12, 18) : frames.slice(0, 6);
+  const first = frames.length >= 18 ? 12 : 0;
+  const shown = frames.slice(first, first + 6);
   return (
     <figure className="hero-strip">
       <ul className="strip" aria-hidden="true">
@@ -262,8 +262,10 @@ function Strip({ frames }: { frames: readonly Frame[] }) {
                 </span>
               </span>
               <span className="frame-rebate">
-                <span className="frame-number">{21 + index}</span>
-                <span className="frame-tag">▸{21 + index}A</span>
+                <span className="frame-number">
+                  {frameNumber(first + index)}
+                </span>
+                <span className="frame-tag">▸{first + index + 1}A</span>
               </span>
             </li>
           );
@@ -301,9 +303,15 @@ function Hero({ total }: { total: number | null }) {
         </span>
       </h1>
       <p className="hero-lede">
-        <span className="total">{total === null ? "" : count(total)}</span>{" "}
+        {total === null ? (
+          <span className="total total-pending" aria-hidden="true">
+            0,000
+          </span>
+        ) : (
+          <span className="total">{count(total)}</span>
+        )}{" "}
         photos of <span className="theme-name">street food</span>, each
-        described by a person and labelled by hand.
+        described by a person, with labels people checked.
       </p>
       <div className="coming">
         <p className="coming-title">Search is being built.</p>
@@ -381,6 +389,37 @@ function ShowAll({ open }: { open: Open }) {
   );
 }
 
+const nextRange = (state: GalleryState) => {
+  const shown = state.photos.length;
+  const selected = state.filters.find((filter) => filter.slug === state.filter);
+  return range(shown + 1, Math.min(shown + 18, selected?.count ?? shown + 18));
+};
+
+/** The one sentence the gallery's live region says for its state, so a screen reader hears each page and each filter's result once. */
+export function announcement(state: GalleryState) {
+  if (state.status === "idle" || state.status === "loading") {
+    return "Loading frames 001–018.";
+  }
+  if (state.status === "failed") {
+    return state.failure === "refused"
+      ? "The gallery has no filter by that name."
+      : `The collection could not be loaded. ${failureText[state.failure ?? "server"]}`;
+  }
+  if (state.more === "loading") return `Loading frames ${nextRange(state)}.`;
+  if (state.more === "failed") {
+    return `Frames ${nextRange(state)} did not load. ${failureText[state.moreFailure ?? "server"]}`;
+  }
+  const shown = state.photos.length;
+  if (shown === 0) return "No frames carry this label yet.";
+  const selected = state.filters.find((filter) => filter.slug === state.filter);
+  const of = selected ? ` of ${count(selected.count)}` : "";
+  const name = selected && selected.slug !== "all" ? `${selected.name}: ` : "";
+  const restart = state.restarted
+    ? "The collection changed while you were looking, so it starts again from frame 001. "
+    : "";
+  return `${restart}${name}${count(shown)}${of} frames shown.`;
+}
+
 function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
   const shown = state.photos.length;
   const selected = state.filters.find((filter) => filter.slug === state.filter);
@@ -397,7 +436,7 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
   if (state.more === "loading") {
     return (
       <>
-        <p className="loading-line" role="status">
+        <p className="loading-line">
           <span className="spinner" aria-hidden="true" />
           Loading frames {range(shown + 1, nextTo)}
         </p>
@@ -407,7 +446,7 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
   }
   if (state.more === "failed") {
     return (
-      <div className="notice more-failed" role="alert">
+      <div className="notice more-failed">
         <Icon name="alert" />
         <p>
           Frames {range(shown + 1, nextTo)} did not load.{" "}
@@ -416,6 +455,7 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
         <button
           className="button button-secondary"
           type="button"
+          id="more-retry"
           onClick={onMore}
         >
           <Icon name="retry" />
@@ -476,15 +516,18 @@ export function GalleryView({
           </p>
           <Chips filters={state.filters} selected={state.filter} open={open} />
         </div>
+        <p className="visually-hidden" role="status" aria-atomic="true">
+          {announcement(state)}
+        </p>
         {state.restarted ? (
-          <p className="notice" role="status">
+          <p className="notice">
             <Icon name="alert" />
             The collection changed while you were looking, so it starts again
             from frame 001.
           </p>
         ) : null}
         {state.status === "failed" ? (
-          <div className="panel state-panel" role="alert">
+          <div className="panel state-panel">
             <h3 className="panel-title">
               {state.failure === "refused"
                 ? "The gallery has no filter by that name."
@@ -523,7 +566,7 @@ export function GalleryView({
         ) : null}
         {state.status === "loading" || state.status === "idle" ? (
           <>
-            <p className="loading-line" role="status">
+            <p className="loading-line">
               <span className="spinner" aria-hidden="true" />
               Loading frames 001–018
             </p>
@@ -588,9 +631,6 @@ function External({ href, children }: { href: string; children: ReactNode }) {
     </a>
   );
 }
-
-export const titleOf = (photo: Pick<Photo, "title">) =>
-  creditText(photo.title) || "Untitled photo";
 
 function BackLink({ open }: { open: Open }) {
   return (

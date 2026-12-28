@@ -474,9 +474,7 @@ input {
 }
 
 .frame-tag {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: end;
 }
 
 .frame-figure {
@@ -877,9 +875,11 @@ h1:focus-visible {
 }
 
 .total {
-  display: inline-block;
-  min-inline-size: 5ch;
   font-variant-numeric: tabular-nums;
+}
+
+.total-pending {
+  visibility: hidden;
 }
 
 .coming {
@@ -998,12 +998,15 @@ h1:focus-visible {
 .photo-credit,
 .facts,
 .frame-tag,
+.not-found-title {
+  overflow-wrap: anywhere;
+}
+
 .hero-title,
-.not-found-title,
 .coming,
 .way,
 .not-found {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 @media (min-width: 40rem) {

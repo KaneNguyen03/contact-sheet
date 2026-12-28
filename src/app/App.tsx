@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type MouseEvent,
 } from "react";
-import { ask, photoUrl, type Failure, type Photo } from "./api";
+import { ask, photoUrl, type Photo } from "./api";
 import { createGallery, type Gallery } from "./gallery";
 import {
   follow,
@@ -17,6 +17,15 @@ import {
   useAddress,
   type Route,
 } from "./route";
+import {
+  focusAfterMore,
+  galleryLanding,
+  galleryTitle,
+  linkAction,
+  pagesToKeep,
+  photoTitle,
+  type PhotoState,
+} from "./shell";
 import { pageTitle } from "./text";
 import {
   GalleryView,
@@ -25,7 +34,6 @@ import {
   PhotoLoading,
   PhotoView,
   Shell,
-  titleOf,
 } from "./views";
 
 const subscribeOnline = (listener: () => void) => {
@@ -68,6 +76,7 @@ function GalleryPage({
   );
   const place = useRef(placeHere());
   const restored = useRef(false);
+  const asked = useRef<number | null>(null);
 
   useEffect(() => {
     void gallery.show(filter, placeHere().pages ?? 1);
@@ -75,45 +84,45 @@ function GalleryPage({
 
   useEffect(() => {
     if (state.status === "ready" && state.filter === filter) {
-      keepPlace({ pages: state.pages });
+      keepPlace({ pages: pagesToKeep(state, placeHere().pages) });
     }
-  }, [state.status, state.pages, state.filter, filter]);
+  }, [state, filter]);
 
   useEffect(() => {
-    const name = state.filters.find((each) => each.slug === filter)?.name;
-    document.title = pageTitle(filter === "all" || !name ? "" : name);
-  }, [state.filters, filter]);
+    document.title = galleryTitle(state, filter);
+  }, [state, filter]);
+
+  useEffect(() => {
+    if (asked.current === null || state.more === "loading") return;
+    const target = focusAfterMore(state, asked.current);
+    asked.current = null;
+    if (target) document.getElementById(target)?.focus();
+  }, [state]);
 
   useLayoutEffect(() => {
     if (restored.current || state.filter !== filter) return;
     if (state.status !== "ready" && state.status !== "failed") return;
     restored.current = true;
-    const { scrollY, opened } = place.current;
-    if (scrollY !== undefined) window.scrollTo(0, scrollY);
-    const frame = opened ? document.getElementById(`frame-${opened}`) : null;
+    const landing = galleryLanding(place.current, arrived);
+    if (landing.scrollY !== undefined) window.scrollTo(0, landing.scrollY);
+    const frame = landing.frame ? document.getElementById(landing.frame) : null;
     if (frame) frame.focus({ preventScroll: true });
-    else if (arrived) focusHeading();
+    else if (landing.heading) focusHeading();
   }, [state.status, state.filter, filter]);
 
   return (
     <GalleryView
       state={state}
       open={open}
-      onMore={() => void gallery.more()}
+      onMore={() => {
+        asked.current = state.photos.length;
+        void gallery.more();
+      }}
       onRetry={() => void gallery.retry()}
       onBroken={(id) => void gallery.repair(id)}
     />
   );
 }
-
-type PhotoState =
-  | { readonly status: "loading" }
-  | {
-      readonly status: "ready";
-      readonly photo: Photo;
-      readonly broken: boolean;
-    }
-  | { readonly status: "failed"; readonly failure: Failure };
 
 function PhotoPage({
   id,
@@ -125,6 +134,10 @@ function PhotoPage({
   const [state, setState] = useState<PhotoState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const repaired = useRef(false);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,18 +161,8 @@ function PhotoPage({
   }, [id, attempt]);
 
   useEffect(() => {
-    if (state.status === "loading") {
-      document.title = pageTitle("Photo");
-      return;
-    }
-    document.title = pageTitle(
-      state.status === "ready"
-        ? titleOf(state.photo)
-        : state.failure === "missing"
-          ? "Photo not found"
-          : "Photo not loaded",
-    );
-    if (arrived) focusHeading();
+    document.title = photoTitle(state);
+    if (state.status !== "loading" && arrived) focusHeading();
   }, [state]);
 
   const onBroken = useCallback(() => {
@@ -244,26 +247,21 @@ export function App({ gallery }: { gallery: Gallery }) {
       const fromGallery = Boolean(
         (window.history.state as { fromGallery?: boolean } | null)?.fromGallery,
       );
-      if (href === "/" && route.page === "photo" && fromGallery) {
+      const action = linkAction(href, route, fromGallery);
+      if (action.kind === "back") {
         event.preventDefault();
         window.history.back();
         return;
       }
-      const photo = /^\/photo\/([0-9a-f]{16})$/.exec(href)?.[1];
       arrived = true;
-      follow(event, href, photo ? { opened: photo } : {});
+      follow(event, href, action.place);
       if (!event.defaultPrevented) return;
-      if (photo) {
-        window.history.replaceState(
-          { fromGallery: route.page === "gallery" },
-          "",
-        );
+      if (action.fromGallery !== null) {
+        window.history.replaceState({ fromGallery: action.fromGallery }, "");
       }
-      const staysInGallery =
-        route.page === "gallery" && (href === "/" || href.startsWith("/?"));
-      if (!staysInGallery) window.scrollTo(0, 0);
+      if (action.toTop) window.scrollTo(0, 0);
     },
-    [route.page],
+    [route],
   );
 
   return (

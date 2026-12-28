@@ -35,5 +35,9 @@ export const frameNumber = (index: number) =>
 
 export const count = (value: number) => value.toLocaleString("en-US");
 
+/** A photo's heading and page title: its title on the credit line, or "Untitled photo". */
+export const titleOf = (photo: { readonly title: string }) =>
+  creditText(photo.title) || "Untitled photo";
+
 export const pageTitle = (name: string) =>
   name ? `${name} · Contact Sheet` : "Contact Sheet";

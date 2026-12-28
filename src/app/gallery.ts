@@ -68,6 +68,7 @@ export function createGallery(fetcher: Fetcher) {
     let next: string | null = null;
     let filters = state.filters;
     let loaded = 0;
+    let laterFailure: Failure | null = null;
     do {
       const answer: Answer<GalleryPage> | undefined = await settled(
         ask<GalleryPage>(fetcher, pageUrl(filter, next), signal),
@@ -78,6 +79,7 @@ export function createGallery(fetcher: Fetcher) {
           set({ ...state, status: "failed", failure: answer.failure });
           return;
         }
+        laterFailure = answer.failure;
         break;
       }
       photos = [...photos, ...answer.body.photos];
@@ -85,7 +87,15 @@ export function createGallery(fetcher: Fetcher) {
       filters = answer.body.filters;
       loaded += 1;
     } while (next && loaded < pages);
-    set({ ...state, filters, photos, next, pages: loaded, status: "ready" });
+    set({
+      ...state,
+      filters,
+      photos,
+      next,
+      pages: loaded,
+      status: "ready",
+      ...(laterFailure ? { more: "failed", moreFailure: laterFailure } : {}),
+    });
   }
 
   async function more() {

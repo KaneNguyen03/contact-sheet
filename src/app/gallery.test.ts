@@ -159,6 +159,44 @@ describe("the gallery", () => {
     expect(gallery.snapshot().photos).toHaveLength(36);
   });
 
+  it("says so when a page fails while a reloaded entry's pages come back, and one press goes on from there", async () => {
+    const { calls, fetcher } = controlled();
+    const gallery = createGallery(fetcher);
+    const shown = gallery.show("all", 3);
+    calls[0]?.resolve(json(page(range(0, 18), "c1")));
+    await tick();
+    calls[1]?.resolve(json({ error: "Something failed on our side." }, 500));
+    await shown;
+    expect(calls).toHaveLength(2);
+    expect(gallery.snapshot()).toMatchObject({
+      status: "ready",
+      pages: 1,
+      next: "c1",
+      more: "failed",
+      moreFailure: "server",
+    });
+    expect(gallery.snapshot().photos).toHaveLength(18);
+    const again = gallery.retry();
+    expect(calls[2]?.url).toBe("/api/photos?cursor=c1");
+    calls[2]?.resolve(json(page(range(18, 36), "c2")));
+    await again;
+    expect(gallery.snapshot()).toMatchObject({ pages: 2, more: "idle" });
+  });
+
+  it("asks once for a next page pressed twice", async () => {
+    const { calls, fetcher } = controlled();
+    const gallery = createGallery(fetcher);
+    const shown = gallery.show("all");
+    calls[0]?.resolve(json(page(range(0, 18), "c1")));
+    await shown;
+    const first = gallery.more();
+    const second = gallery.more();
+    expect(calls).toHaveLength(2);
+    calls[1]?.resolve(json(page(range(18, 36), "c2")));
+    await Promise.all([first, second]);
+    expect(gallery.snapshot().photos).toHaveLength(36);
+  });
+
   it("fails the first page with a way to try again", async () => {
     const { calls, fetcher } = controlled();
     const gallery = createGallery(fetcher);
