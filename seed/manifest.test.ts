@@ -133,6 +133,33 @@ describe("readManifest", () => {
     ]);
   });
 
+  it("refuses an author made only of invisible characters", () => {
+    expect(
+      problemsOf(
+        ["\u200b", "\u2800", "\u3164", "\u00a0\u2060"].map((author, index) =>
+          row(index + 1, { author }),
+        ),
+      ),
+    ).toEqual([1, 2, 3, 4].map((line) => `line ${line}: author is empty`));
+  });
+
+  it("refuses a manifest that holds no photo", () => {
+    expect(readManifest("").problems).toEqual(["the manifest holds no photo"]);
+    expect(readManifest("\n\n").problems).toEqual([
+      "the manifest holds no photo",
+    ]);
+  });
+
+  it("refuses a line that names one label twice", () => {
+    expect(
+      problemsOf([
+        row(1, {
+          labels: [labelsOf.taco, labelsOf.taco, labelsOf.skewer],
+        }),
+      ]),
+    ).toEqual(["line 1: labels name a class more than once"]);
+  });
+
   it("refuses a line that is JSON but not an object", () => {
     expect(readManifest('["a"]\n').problems).toEqual([
       "line 1 is not a JSON object",

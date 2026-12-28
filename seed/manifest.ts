@@ -62,7 +62,11 @@ function textProblem(
     return "holds markup, and the manifest stores plain text";
   }
   const length = [...value].length;
-  if ([...value.trim()].length < fewest) return "is empty";
+  const visible = value.replace(
+    /[\p{Default_Ignorable_Code_Point}\p{Z}\u2800]/gu,
+    "",
+  );
+  if ([...visible].length < fewest) return "is empty";
   if (length > most) {
     return `is ${length} characters long, over the limit of ${most}`;
   }
@@ -131,6 +135,12 @@ function lineProblems(row: Record<string, unknown>): string[] {
         textProblem(label?.name, 1, textLimits.labelName),
       );
     });
+    if (
+      new Set(labels.map((label: { id?: unknown }) => label?.id)).size !==
+      labels.length
+    ) {
+      add("labels", "name a class more than once");
+    }
     if (
       !labels.some((label: { id?: unknown }) =>
         tagClassIds.has(label?.id as string),
@@ -215,6 +225,9 @@ export function readManifest(text: string): {
     lineOfPicture.set(photo.sha256, { line, id: photo.id });
     photos.push(photo);
   });
+  if (!photos.length && !problems.length) {
+    problems.push("the manifest holds no photo");
+  }
   return { photos, problems };
 }
 
