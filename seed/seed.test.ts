@@ -228,6 +228,21 @@ describe("seed", () => {
     expect(await dump()).toEqual(once);
   });
 
+  it("still sweeps the bucket when its budget stops it while removing photos", async () => {
+    await seed(worker.env, entries, { budget: 100_000 });
+    const stray = `corpus/${entries[0]?.photo.id ?? ""}/${"0".repeat(64)}.jpg`;
+    await worker.env.PICTURES.put(stray, new Uint8Array([1]), {
+      sha256:
+        "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
+      httpMetadata: { contentType: "image/jpeg" },
+      customMetadata: {},
+    });
+    const stopped = await seed(worker.env, entries.slice(0, 4), { budget: 0 });
+    expect(stopped).toMatchObject({ stopped: true, removed: 0 });
+    expect(await worker.env.PICTURES.head(stray)).toBeNull();
+    expect(await counts()).toMatchObject({ all: 8 });
+  });
+
   it("leaves no photo without its pictures when a run dies half way, and the next run finishes", async () => {
     let batches = 0;
     await expect(
