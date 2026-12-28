@@ -158,11 +158,20 @@ describe("the schema keeps a wrong row out on its own", () => {
     }
   });
 
-  it("refuses to move a photo or change its id", async () => {
+  it("refuses to move a photo or change its id, even one under no filter", async () => {
     await source();
-    await image();
+    await source({ image_id: "bbbbbbbbbbbbbbbb" });
+    await image({ labels: JSON.stringify([labelsOf.food]) });
     await refused(
       run("UPDATE images SET position = 9 WHERE id = 'aaaaaaaaaaaaaaaa'"),
+    );
+    await refused(
+      run(
+        "UPDATE images SET id = 'bbbbbbbbbbbbbbbb' WHERE id = 'aaaaaaaaaaaaaaaa'",
+      ),
+    );
+    await run(
+      "UPDATE images SET position = 1, id = 'aaaaaaaaaaaaaaaa' WHERE id = 'aaaaaaaaaaaaaaaa'",
     );
   });
 
