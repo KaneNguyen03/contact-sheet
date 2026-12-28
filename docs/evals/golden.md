@@ -51,11 +51,11 @@ Files under `data/` are written only by the builder. Files under `authored/` are
 
 Image queries need photos that are not in the index, or every image query would find itself first. The builder holds 150 of the 4,000 photos out, so **the searchable collection is 3,850 photos**. Entry 5 must not seed the photos in `held-out-photos.txt` and entry 12 must not embed them into the index; the query photos themselves are read from `<data folder>/photos/` by the harness. Fetching 150 more photos instead was not done: the photos would come from outside the selection rule and its review by eye (see [the dataset document](../data/README.md)), and every label count in the dataset would shift.
 
-These committed texts say 4,000 and become wrong once entry 5 leaves the held-out photos out. None is changed in this entry:
+These committed texts said 4,000 and became wrong once entry 5 left the held-out photos out:
 
-- `docs/data/README.md`, line 3: "Contact Sheet shows 4,000 photos". The other mentions there (the download target, the final run, the removal steps, "a handful of the 4,000") describe the ingest step and stay true.
-- `docs/plan.md`, line 89: "4,000 photos use 4.1 million stored dimensions" (3,850 photos use about 3.9 million), and line 109: "a 4,000-photo demo".
-- `docs/design/mockups/home.html`, lines 171, 343 and 346, and `docs/design/mockups/search.html`, line 184: the mock-ups show "4,000".
+- `docs/data/README.md`, line 3, said "Contact Sheet shows 4,000 photos". Entry 5 corrected it. The other mentions there (the download target, the final run, the removal steps, "a handful of the 4,000") describe the ingest step and stay true.
+- `docs/plan.md`, section 3: "4,000 photos use 4.1 million stored dimensions" (3,850 photos use about 3.9 million), and "a 4,000-photo demo". Left for entry 12, which measures the vectors.
+- `docs/design/mockups/home.html` and `docs/design/mockups/search.html` show "4,000". Left as drawn; entry 6 shows the count the gallery API gives.
 
 ## How a query looks
 

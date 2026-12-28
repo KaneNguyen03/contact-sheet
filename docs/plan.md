@@ -1,6 +1,6 @@
 # Image search application: build plan
 
-Status: approved by the owner on 25 December 2026, with the recommended option for every decision in section 8. Platform facts were read on 25 December 2026 from the pages cited inline.
+Status: approved by the owner on 25 December 2026, with the recommended option for every decision in section 8. Platform facts were read on 25 December 2026 from the pages cited inline. Order of work revised on 27 December 2026: see the start of section 7.
 
 ## 1. Product statement
 
@@ -152,6 +152,8 @@ What would change this: the spike (entry 4) shows `embeddinggemma-2` retrieving 
 
 One entry is one pull request. "Owner" marks entries that need a decision or action.
 
+**Order of work, revised on 27 December 2026.** The entries are built in this order: 1 to 3 and 8 to 10 (done), then 5, 6, 7 and 11, then 4 and everything after it. Why: entry 4 measures the platform on a real Cloudflare account, and there is none yet, so the work had stood still since 26 December. The sibling project countersign-desk has since run D1, R2 and Workers whole on the local `workerd` runtime with no account. So the database (5), the gallery (6), its tests (7) and keyword search (11) are built and tested locally first. Entry 4, and every entry that needs a model, an address or the account (12 onward, entry 6's preview address, any deploy), waits for the account. Entry 4 can still overturn choices made in entry 5; they are listed in one place, [data-model.md](data-model.md#what-entry-4-may-overturn).
+
 **Phase 0: foundations**
 
 1. Repository scaffold, `docs/` index, licence, lint rule against code comments, CI (lint, types, unit tests). Verifiable: CI passes. Depends on: approval, decisions 2 and 3. **Owner.**
@@ -161,7 +163,7 @@ One entry is one pull request. "Owner" marks entries that need a decision or act
 
 **Phase 1: walking skeleton with real imagery**
 
-5. D1 schema, migrations and seed; images in R2. Verifiable: migration tests; gallery API returns seeded photos. Depends on: 3, 4.
+5. D1 schema, migrations and seed; images in R2. Verifiable: migration tests; gallery API returns seeded photos. Depends on: 3; built and tested locally before 4, which checks it on the account.
 6. Application shell, gallery and photo page on a preview address. Verifiable: screenshots sent to the owner. Depends on: 2, 5.
 7. End-to-end tests with screenshot and accessibility checks; test logs kept as CI artefacts and indexed in `docs/qa/`. Verifiable: QA log published. Depends on: 6.
 
