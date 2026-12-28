@@ -159,7 +159,7 @@ One entry is one pull request. "Owner" marks entries that need a decision or act
 1. Repository scaffold, `docs/` index, licence, lint rule against code comments, CI (lint, types, unit tests). Verifiable: CI passes. Depends on: approval, decisions 2 and 3. **Owner.**
 2. Design brief, tokens and three screen mock-ups using real dataset photos. Verifiable: screenshots in `docs/design/`, owner approval. Depends on: 1, decision 1. **Owner.**
 3. Dataset ingestion script with attribution manifest and licence document. Verifiable: manifest test passes for every photo. Depends on: 1, decision 1. **Owner.**
-4. Platform spike: 200 photos embedded; CPU time, latency, neurons, and recall against an offline SigLIP 2 baseline recorded. Verifiable: `docs/spikes/platform.md` with a go or no-go. Depends on: 3. **Owner.**
+4. Platform spike: 200 photos embedded; CPU time, latency, neurons, and recall against an offline SigLIP 2 baseline recorded; and everything entries 5 to 11 measured only locally, re-measured on the account: the list is [What entry 4 may overturn](data-model.md#what-entry-4-may-overturn). Verifiable: `docs/spikes/platform.md` with a go or no-go. Depends on: 3. **Owner.**
 
 **Phase 1: walking skeleton with real imagery**
 
