@@ -72,7 +72,8 @@ const fastFood: readonly LabelClass[] = [
   { id: "/m/0cdn1", name: "Hamburger" },
 ];
 
-const foodLabels: readonly LabelClass[] = [
+/** The plain food labels: every tier asks for one, so no tier brings in a photo without food. */
+export const foodLabels: readonly LabelClass[] = [
   { id: "/m/02wbm", name: "Food" },
   { id: "/m/02q08p0", name: "Dish" },
   { id: "/m/01ykh", name: "Cuisine" },

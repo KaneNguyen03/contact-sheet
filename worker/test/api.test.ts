@@ -8,13 +8,14 @@ import {
   startWorker,
   type ManifestFields,
 } from "../../seed/fixtures.ts";
-import { positionOf } from "../../seed/rows.ts";
+import { placeOf } from "../../seed/rows.ts";
 import { seed } from "../../seed/store.ts";
 import { pictureKey } from "../catalogue.ts";
 
 let worker: Awaited<ReturnType<typeof startWorker>>;
 let fixture: Awaited<ReturnType<typeof fixtureData>>;
 let rows: ManifestFields[];
+let opening: string[];
 const quoted = `O'Brien "the grill" & Sons`;
 
 beforeAll(async () => {
@@ -23,8 +24,14 @@ beforeAll(async () => {
   rows = fixture.rows.map((row, index) =>
     index === 1 ? { ...row, author: quoted } : row,
   );
+  opening = [
+    String(rows[7]?.imageId),
+    "f".repeat(16),
+    String(rows[3]?.imageId),
+  ];
   await seed(worker.env, await entriesFrom(rows, fixture.photosDir), {
     budget: 100_000,
+    opening,
   });
 });
 
@@ -58,8 +65,8 @@ const inGalleryOrder = (selected: readonly ManifestFields[]) =>
   [...selected]
     .sort(
       (a, b) =>
-        positionOf(Number(a.tier), String(a.imageId)) -
-        positionOf(Number(b.tier), String(b.imageId)),
+        placeOf(Number(a.tier), String(a.imageId), opening) -
+        placeOf(Number(b.tier), String(b.imageId), opening),
     )
     .map((row) => String(row.imageId));
 

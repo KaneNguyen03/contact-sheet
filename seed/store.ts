@@ -4,9 +4,11 @@ import {
   sha256Pattern,
 } from "../worker/catalogue.ts";
 import type { SeedPhoto } from "./manifest.ts";
+import { openingFrames } from "./opening.ts";
 import { makeThumb, thumbRecipe } from "./pictures.ts";
 import {
   imageColumns,
+  placeOf,
   rowsOf,
   sourceColumns,
   tagsOf,
@@ -80,6 +82,7 @@ export interface SeedOptions {
   readonly budget: number;
   readonly photosPerBatch?: number;
   readonly afterBatch?: () => Promise<void>;
+  readonly opening?: readonly string[];
 }
 
 export interface SeedReport {
@@ -421,12 +424,29 @@ export async function seed(
   }
 
   const tags = tagsOf(entries.map((entry) => entry.photo));
-  for (
-    let start = 0;
-    start < entries.length && !report.stopped;
-    start += photosPerBatch
-  ) {
-    const chunk = entries.slice(start, start + photosPerBatch);
+  const opening = options.opening ?? openingFrames;
+  const placed = (entry: SeedEntry) =>
+    placeOf(entry.photo.tier, entry.photo.id, opening);
+  const moves = (entry: SeedEntry) => {
+    const image = stored.get(entry.photo.id)?.image;
+    return image !== undefined && image.position !== placed(entry);
+  };
+  const takesOpening = (entry: SeedEntry) =>
+    moves(entry) && placed(entry) <= opening.length;
+  const batchesOf = (list: readonly SeedEntry[]) =>
+    Array.from({ length: Math.ceil(list.length / photosPerBatch) }, (_, n) =>
+      list.slice(n * photosPerBatch, (n + 1) * photosPerBatch),
+    );
+  const openingMoves = entries.filter(takesOpening);
+  const chunks = [
+    ...batchesOf(
+      entries.filter((entry) => moves(entry) && !takesOpening(entry)),
+    ),
+    ...(openingMoves.length ? [openingMoves] : []),
+    ...batchesOf(entries.filter((entry) => !moves(entry))),
+  ];
+  for (const chunk of chunks) {
+    if (report.stopped) break;
     const plans: (RowPlan & { pictures: PicturePlan })[] = [];
     for (const entry of chunk) {
       const picturePlan = await planPictures(pictures, thumbs, entry);
@@ -436,6 +456,7 @@ export async function seed(
           entry.photo,
           tags.get(entry.photo.id) ?? "",
           picturePlan.facts,
+          opening,
         ),
         stored: stored.get(entry.photo.id),
       });

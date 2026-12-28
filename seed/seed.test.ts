@@ -407,6 +407,64 @@ describe("seed", () => {
     expect(await counts()).toMatchObject({ all: 8, skewer: 4 });
   });
 
+  it("puts the opening frames first in their order, passes over one not in the stock, and closes up when one leaves", async () => {
+    const ids = fixture.rows.map((row) => String(row.imageId));
+    const [first, second] = [ids[5] ?? "", ids[2] ?? ""];
+    const opening = [first, "f".repeat(16), second];
+    const rest = fixture.rows
+      .filter((row) => row.imageId !== first && row.imageId !== second)
+      .sort(
+        (a, b) =>
+          positionOf(Number(a.tier), String(a.imageId)) -
+          positionOf(Number(b.tier), String(b.imageId)),
+      )
+      .map((row) => String(row.imageId));
+    const order = async () =>
+      (
+        await all<{ id: string; position: number }>(
+          "SELECT id, position FROM images ORDER BY position",
+        )
+      ).map((row) => row.id);
+    await seed(worker.env, entries, { budget: 100_000, opening });
+    expect(await order()).toEqual([first, second, ...rest]);
+    expect(
+      await all(
+        "SELECT id, position FROM images WHERE position < 10 ORDER BY position",
+      ),
+    ).toEqual([
+      { id: first, position: 1 },
+      { id: second, position: 3 },
+    ]);
+    await seed(
+      worker.env,
+      entries.filter((entry) => entry.photo.id !== first),
+      { budget: 100_000, opening },
+    );
+    expect(await order()).toEqual([second, ...rest]);
+    expect(await counts()).toMatchObject({ all: 7 });
+  });
+
+  it("hands opening places from one photo to another, even one photo a batch", async () => {
+    const ids = fixture.rows.map((row) => String(row.imageId));
+    const [a, b, c] = [ids[5] ?? "", ids[2] ?? "", ids[0] ?? ""];
+    await seed(worker.env, entries, { budget: 100_000, opening: [a, b] });
+    const report = await seed(worker.env, entries, {
+      budget: 100_000,
+      opening: [c, a],
+      photosPerBatch: 1,
+    });
+    expect(report).toMatchObject({ added: 0, changed: 3, unchanged: 5 });
+    expect(
+      await all(
+        "SELECT id, position FROM images WHERE position < 10 ORDER BY position",
+      ),
+    ).toEqual([
+      { id: c, position: 1 },
+      { id: a, position: 2 },
+    ]);
+    expect(await counts()).toMatchObject({ all: 8 });
+  });
+
   it("shows a reader only photos whose pictures and attribution are stored, while it writes pictures", async () => {
     const shown: number[] = [];
     const readGallery = async () => {
