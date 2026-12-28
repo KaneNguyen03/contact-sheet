@@ -159,7 +159,9 @@ async function listPictures(bucket: SeedBucket, report: SeedReport) {
       include: ["customMetadata"],
       ...(cursor ? { cursor } : {}),
     });
-    for (const object of page.objects) pictures.set(object.key, object);
+    for (const { key, size, customMetadata } of page.objects) {
+      pictures.set(key, { key, size, customMetadata: { ...customMetadata } });
+    }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return pictures;
@@ -175,8 +177,26 @@ interface PicturePlan {
   }[];
 }
 
+const thumbsOf = (pictures: ReadonlyMap<string, StoredPicture>) =>
+  new Map(
+    [...pictures.values()]
+      .filter(
+        ({ key, customMetadata: meta }) =>
+          meta?.source &&
+          sha256Pattern.test(meta.sha256 ?? "") &&
+          key.endsWith(`/${meta.sha256}.jpg`) &&
+          Number(meta.width) > 0 &&
+          Number(meta.height) > 0,
+      )
+      .map((picture) => [
+        `${picture.key.split("/")[1]}:${picture.customMetadata?.source}`,
+        picture,
+      ]),
+  );
+
 async function planPictures(
   pictures: ReadonlyMap<string, StoredPicture>,
+  thumbs: ReadonlyMap<string, StoredPicture>,
   entry: SeedEntry,
 ): Promise<PicturePlan> {
   const { photo } = entry;
@@ -193,14 +213,7 @@ async function planPictures(
     });
   }
   const source = `${photo.sha256}:${thumbRecipe}`;
-  const kept = [...pictures.values()].find(
-    ({ key, customMetadata: meta }) =>
-      meta?.source === source &&
-      sha256Pattern.test(meta.sha256 ?? "") &&
-      key === pictureKey(photo.id, meta.sha256 ?? "") &&
-      Number(meta.width) > 0 &&
-      Number(meta.height) > 0,
-  );
+  const kept = thumbs.get(`${photo.id}:${source}`);
   let thumb = kept?.customMetadata
     ? {
         sha256: kept.customMetadata.sha256 ?? "",
@@ -362,6 +375,7 @@ export async function seed(
   const { stored, rowsRead } = await readStored(db);
   report.rowsRead += rowsRead;
   const pictures = await listPictures(bucket, report);
+  const thumbs = thumbsOf(pictures);
   const costBound = () =>
     Math.max(firstPhotoCostBound, 2 * report.mostRowsPerPhoto);
   const fits = (photos: number) =>
@@ -415,7 +429,7 @@ export async function seed(
     const chunk = entries.slice(start, start + photosPerBatch);
     const plans: (RowPlan & { pictures: PicturePlan })[] = [];
     for (const entry of chunk) {
-      const picturePlan = await planPictures(pictures, entry);
+      const picturePlan = await planPictures(pictures, thumbs, entry);
       plans.push({
         pictures: picturePlan,
         wanted: rowsOf(
