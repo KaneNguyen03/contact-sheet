@@ -65,7 +65,7 @@ It applies the migrations to the local database (`wrangler d1 migrations apply D
 
 1. Reads the committed manifest and the golden dataset's held-out list, and checks every line. Any problem: it names each one and writes nothing.
 2. Checks every photo's file in `<data folder>/photos/` against the manifest's SHA-256. A missing or changed file is a problem too, and nothing is written.
-3. Opens the local D1 database and R2 bucket in `.wrangler/state/` through Wrangler's `getPlatformProxy`, the same state `wrangler dev` and the Vite plugin use. It reads what is stored: one query for the rows, and one listing of the bucket (a call per 1,000 pictures). The pixel size of each photo is taken from the manifest; it is not compared with the file, whose hash ties it to the line the ingestion wrote.
+3. Opens the local D1 database and R2 bucket in `.wrangler/state/` through Wrangler's `getPlatformProxy`, the same state `wrangler dev` and the Vite plugin use. It reads what is stored: one query for the rows, and one listing of the bucket (a call per 100 pictures, since it asks for their custom metadata; see the costs). The pixel size of each photo is taken from the manifest; it is not compared with the file, whose hash ties it to the line the ingestion wrote.
 4. Removes photos of the manifest's origin that are no longer in the manifest or are now held out: their rows, with their filters, search entry and comments, through the foreign keys and triggers.
 5. For every 50 photos: writes the pictures that are missing under their hash, then writes the rows that are new or differ in one batch, which D1 runs as one transaction. Pictures go first, so a page read while the seed runs never lists a photo whose pictures are missing; a batch is all or nothing, so it never lists half a photo; and an old row keeps naming its old pictures until the batch changes it.
 6. Sweeps the bucket: reads which keys the rows of `images` name (every origin's), lists the bucket again and deletes every key no row names. This takes the pictures of removed photos and the old pictures of changed ones.
@@ -184,6 +184,7 @@ A cursor is the base64url of `{filter}:{photo id}`. The server keeps no record o
 - **LIKE and GLOB patterns are capped at 50 bytes**, which ruled out a GLOB that spells a whole timestamp; the comment times use `strftime` instead.
 - **Export:** `wrangler d1 export` refuses a database with a virtual table, so a backup must drop `search_fts`, export, and create and refill it.
 - **The seed's batches** pass each table's rows as one JSON parameter (`json_each`), about 60 KB for 50 photos. That keeps a batch to a handful of calls, which matters because every call through Wrangler's local proxy costs about 90 ms here. The 100 KB limit is on SQL text; the parameter's size against the remote API is not verified.
+- **One seed at a time.** Two seeds at once can leave listed photos without pictures until the next run: the closing review paused one seed after a batch's pictures, ran another to its end, and the second's sweep deleted the first's new pictures, which no row named yet; the first then wrote rows naming them, and 5 photos answered 404 until one more run. Run one seed at a time.
 - **Removal costs reads:** deleting a photo checks the foreign key of `image_filters`, which has no index by photo, and reads about 3,700 rows.
 - **Derived rows are kept true by the triggers, never checked.** By plain SQL the schema accepts an `image_filters` row for a photo without the label, a chip count set by hand, a deleted search row and a comment of line breaks only; entries 11, 26 and 28 name what they must check.
 - **No rate limit yet:** a thousand requests for pictures that do not exist cost a thousand Worker requests and no row read and no R2 operation; 100,000 of them would use the day's Worker requests. Rate limits come in entry 26.
@@ -205,6 +206,5 @@ Everything here ran on the local `workerd` runtime. Entry 4, on a real account, 
 ## Not verified
 
 - Anything on a real account (see above), including that the zero database id in `wrangler.jsonc` makes a deploy fail rather than create anything.
-- How the seed behaves when the local state folder is deleted half way, or two seeds run at once.
-- What D1's binding does with a NUL inside a bound string; the schema's NUL check was tried with `char(0)` in SQL.
+- How the seed behaves when the local state folder is deleted half way.
 - The `500` path's wording on a real failure; no test forces one.

@@ -161,6 +161,12 @@ describe("the schema keeps a wrong row out on its own", () => {
       }
     }
     expect(accepted).toEqual([]);
+    await refused(
+      source({ image_id: "dddddddddddddddd", author: "Ann\u0000<img src=x>" }),
+    );
+    await refused(
+      source({ image_id: "dddddddddddddddd", author: "Ann\u0085" }),
+    );
     await source({ image_id: "cccccccccccccccc", author: "Ana Lucía 李" });
   });
 
