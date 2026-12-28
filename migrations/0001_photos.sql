@@ -6,7 +6,7 @@ CREATE TABLE image_sources (
   origin TEXT NOT NULL CHECK (origin = 'open-images-v7'),
   author TEXT NOT NULL CHECK (
     length(trim(author)) BETWEEN 1 AND 200
-    AND author NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'
+    AND author NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*'
     AND author NOT GLOB '*<[A-Za-z/!?]*'
   ),
   author_profile_url TEXT NOT NULL CHECK (
@@ -31,6 +31,9 @@ CREATE TABLE image_sources (
   CHECK (
     license_name = 'CC BY 2.0'
     AND license_url = 'https://creativecommons.org/licenses/by/2.0/'
+  ),
+  CHECK (
+    instr(image_id || origin || author || author_profile_url || landing_url || license_name || license_url, char(0)) = 0
   )
 ) STRICT, WITHOUT ROWID;
 
@@ -39,12 +42,12 @@ CREATE TABLE images (
   id TEXT NOT NULL UNIQUE REFERENCES image_sources (image_id) ON DELETE CASCADE,
   title TEXT NOT NULL CHECK (
     length(title) <= 300
-    AND title NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'
+    AND title NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*'
     AND title NOT GLOB '*<[A-Za-z/!?]*'
   ),
   caption TEXT NOT NULL CHECK (
     length(trim(caption)) BETWEEN 1 AND 2000
-    AND caption NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'
+    AND caption NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*'
     AND caption NOT GLOB '*<[A-Za-z/!?]*'
   ),
   labels TEXT NOT NULL CHECK (
@@ -54,7 +57,7 @@ CREATE TABLE images (
   ),
   tag TEXT NOT NULL CHECK (
     length(tag) BETWEEN 1 AND 60
-    AND tag NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || ']*'
+    AND tag NOT GLOB '*[' || char(1) || '-' || char(31) || char(127) || '-' || char(159) || ']*'
   ),
   width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 1600),
   height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 1600),
@@ -69,7 +72,10 @@ CREATE TABLE images (
     length(thumb_sha256) = 64
     AND thumb_sha256 NOT GLOB '*[^0-9a-f]*'
   ),
-  thumb_bytes INTEGER NOT NULL CHECK (thumb_bytes > 0)
+  thumb_bytes INTEGER NOT NULL CHECK (thumb_bytes > 0),
+  CHECK (
+    instr(id || title || caption || labels || tag || large_sha256 || thumb_sha256, char(0)) = 0
+  )
 ) STRICT;
 
 CREATE TABLE gallery_filters (
@@ -107,7 +113,7 @@ CREATE TABLE comments (
   image_id TEXT NOT NULL REFERENCES images (id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (
     length(trim(body)) BETWEEN 1 AND 2000
-    AND body NOT GLOB '*[' || char(1) || '-' || char(9) || char(11) || '-' || char(31) || char(127) || ']*'
+    AND body NOT GLOB '*[' || char(1) || '-' || char(9) || char(11) || '-' || char(31) || char(127) || '-' || char(159) || ']*'
   ),
   created_at TEXT NOT NULL CHECK (
     created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)
@@ -118,7 +124,8 @@ CREATE TABLE comments (
       removed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', removed_at)
       AND removed_at >= created_at
     )
-  )
+  ),
+  CHECK (instr(body || created_at || coalesce(removed_at, ''), char(0)) = 0)
 ) STRICT;
 
 CREATE INDEX comments_by_image ON comments (image_id, id);

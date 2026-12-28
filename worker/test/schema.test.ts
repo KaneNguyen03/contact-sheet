@@ -120,6 +120,49 @@ describe("the schema keeps a wrong row out on its own", () => {
     await source({ landing_url: "http://www.flickr.com/photos/someone/1" });
   });
 
+  it("refuses another licence's name beside the CC BY deed", async () => {
+    await refused(source({ license_name: "CC BY-SA 2.0" }));
+  });
+
+  it("refuses a NUL, which would end the other checks, and the C1 control characters, in every text it checks", async () => {
+    await source();
+    await source({ image_id: "bbbbbbbbbbbbbbbb" });
+    await image();
+    await run(
+      "INSERT INTO comments (image_id, body, created_at) VALUES ('aaaaaaaaaaaaaaaa', 'Nice', '2026-12-27T10:00:00Z')",
+    );
+    const tails = [
+      "char(0) || '<img src=x onerror=alert(1)>'",
+      "char(0) || replace(hex(zeroblob(2500)), '0', 'x')",
+      "char(133)",
+      "char(155)",
+    ];
+    const updates = [
+      ["image_sources", "author", "image_id = 'aaaaaaaaaaaaaaaa'"],
+      ["image_sources", "author_profile_url", "image_id = 'aaaaaaaaaaaaaaaa'"],
+      ["image_sources", "landing_url", "image_id = 'aaaaaaaaaaaaaaaa'"],
+      ["image_sources", "image_id", "image_id = 'bbbbbbbbbbbbbbbb'"],
+      ["images", "title", "id = 'aaaaaaaaaaaaaaaa'"],
+      ["images", "caption", "id = 'aaaaaaaaaaaaaaaa'"],
+      ["images", "tag", "id = 'aaaaaaaaaaaaaaaa'"],
+      ["images", "large_sha256", "id = 'aaaaaaaaaaaaaaaa'"],
+      ["comments", "body", "id = 1"],
+    ];
+    const accepted: string[] = [];
+    for (const [table, column, where] of updates) {
+      for (const tail of tails) {
+        const attempt = run(
+          `UPDATE ${table} SET ${column} = ${column} || ${tail} WHERE ${where}`,
+        );
+        if (await attempt.then(() => true).catch(() => false)) {
+          accepted.push(`${table}.${column} with ${tail}`);
+        }
+      }
+    }
+    expect(accepted).toEqual([]);
+    await source({ image_id: "cccccccccccccccc", author: "Ana Lucía 李" });
+  });
+
   it("refuses another licence and a rotation the dataset never gives", async () => {
     await refused(
       source({
@@ -260,5 +303,27 @@ describe("the schema keeps filters, counts and search true to the photos", () =>
     expect(await match("grilled")).toBe(0);
     await run("DELETE FROM image_sources WHERE image_id = 'aaaaaaaaaaaaaaaa'");
     expect((await run("SELECT rowid FROM search_fts")).results).toEqual([]);
+  });
+
+  it("keeps a comment written as removed, and a deleted one, out of keyword search", async () => {
+    await source();
+    await image();
+    const match = async (words: string) =>
+      (
+        await run(
+          "SELECT rowid FROM search_fts WHERE search_fts MATCH ?",
+          words,
+        )
+      ).results.length;
+    await run(
+      "INSERT INTO comments (image_id, body, created_at, removed_at) VALUES ('aaaaaaaaaaaaaaaa', 'Removed before shown', '2026-12-27T10:00:00Z', '2026-12-27T10:00:00Z')",
+    );
+    expect(await match("removed")).toBe(0);
+    await run(
+      "INSERT INTO comments (image_id, body, created_at) VALUES ('aaaaaaaaaaaaaaaa', 'Deleted later', '2026-12-27T10:00:00Z')",
+    );
+    expect(await match("deleted")).toBe(1);
+    await run("DELETE FROM comments WHERE body = 'Deleted later'");
+    expect(await match("deleted")).toBe(0);
   });
 });
