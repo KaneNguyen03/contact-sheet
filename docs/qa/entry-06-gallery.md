@@ -92,12 +92,14 @@ An earlier reflow script measured `scrollWidth` against `innerWidth` with mobile
 
 `measure.mjs` opened each page once in a new browser with the cache off, waited for the load event and 6 seconds more, and summed `encodedDataLength` of every request to the page's own address. Layout shift is the sum of `layout-shift` entries without recent input, from a `PerformanceObserver` added before the page's own script. The phone is 390 by 844 at three device pixels per CSS pixel, the desktop 1440 by 900 at one.
 
-| Page, width         | Requests | Bytes received | Pictures                       | Fonts            | Layout shift |
-| ------------------- | -------- | -------------- | ------------------------------ | ---------------- | ------------ |
-| Gallery, 390 px     | 26       | 1,767,474      | 18 thumbnails, 1,322,894 bytes | 4, 169,340 bytes | 0            |
-| Gallery, 1440 px    | 26       | 1,767,474      | 18 thumbnails, 1,322,894 bytes | 4, 169,340 bytes | 0.0011       |
-| Photo page, 390 px  | 8        | 685,083        | 1 large picture, 288,021 bytes | 3, 128,775 bytes | 0            |
-| Photo page, 1440 px | 8        | 685,084        | 1 large picture, 288,021 bytes | 3, 128,776 bytes | 0            |
+| Page, width         | Requests | Bytes, built Worker | Bytes, `vite preview` | Layout shift |
+| ------------------- | -------- | ------------------- | --------------------- | ------------ |
+| Gallery, 390 px     | 26       | 1,736,436           | 1,930,428             | 0            |
+| Gallery, 1440 px    | 26       | 1,736,436           | 1,930,428             | 0.0011       |
+| Photo page, 390 px  | 8        | 498,528             | 686,774               | 0            |
+| Photo page, 1440 px | 8        | 498,521             | 686,774               | 0            |
+
+Measured after the review round, with the opening frames, on the final build. The built Worker was run by `wrangler dev -c dist/contact_sheet/wrangler.json --persist-to .wrangler/state`, which gzips the script and styles; `vite preview` sends them uncompressed, which the first round's table counted without saying so (the review's N1).
 
 The photo page is `/photo/e0e5c230fce75698`. Largest contentful paint is left out: on this loaded machine the same page gave 932 and 5,424 milliseconds in two runs.
 
@@ -123,6 +125,73 @@ Before the fonts were preloaded the gallery at 390 pixels shifted by 0.0404, fro
 | A picture answering 404                         | `gallery.test.ts`: the photo's data asked for once, a new address used, a removed photo marked, a second failure marked; faults F06 and F07. Screenshot `state-picture-failed-1440.png`. |
 
 Limits named instead of tested: the photo page's own reload of a failed picture (`App.tsx`) and its `ignore` flag are checked by reading, not by a test, since the containers have no test that runs effects; entry 7 brings end-to-end tests.
+
+## The opening frames
+
+Kane saw the first screenshots and asked for a first eighteen that make somebody hungry and curious in two seconds. Chosen by eye, in three rounds of contact sheets built with `sharp` from the photos in the data folder:
+
+1. **Pool.** 2,716 of the 3,850 seeded photos: those that carry a label of one of thirteen kinds (skewers, noodles, pho, dumplings, tacos, bánh mì, churros, markets, stalls, hot dogs, wok, grills, sweets) and the 27 mock-up photos that are seeded. Each was measured for sharpness (variance of the Laplacian), brightness and colourfulness, and the best of each kind kept: 233 photos on six sheets.
+2. **Forty-two,** by eye from the six sheets: sharp, well lit, one clear subject, food or a stall and its people at work; out went packets, menus, book covers, faces close up, plates in a dark room, and the many hamburgers labelled "Bánh mì".
+3. **Eighteen,** nine near and nine wide, then put in an order where near and wide alternate and no two of one kind or one colour stand side by side or one above the other at two, three or six columns; a small search over the orders found one with no such pair.
+
+[`entry-06/opening-18.jpg`](entry-06/opening-18.jpg) is the sheet of the eighteen in their order and [`entry-06/runners-up.jpg`](entry-06/runners-up.jpg) the other 26 of the last two rounds; [`entry-06/CREDITS.md`](entry-06/CREDITS.md) credits every photo on both. Why each of the eighteen is in:
+
+| Frame | Photo              | Why                                                                               |
+| ----- | ------------------ | --------------------------------------------------------------------------------- |
+| 001   | `e0e5c230fce75698` | Peppers and meat on a blue grill: the kind everyone knows, in strong colour, near |
+| 002   | `080d0a68d2d3d338` | Jamaa el-Fnaa at night: lit stalls in the dark, wide                              |
+| 003   | `fb798720acb4c2dd` | Carne asada tacos with lime and radish on white, near                             |
+| 004   | `d41006c64dfd8319` | Roast ducks hanging in a window: curious, amber                                   |
+| 005   | `0ead5d15c3bc0aa7` | The clearest bánh mì in the stock, baguette and coriander on a red plate          |
+| 006   | `a7ef896a264feb39` | A Bangkok street kitchen at night, at work, wide                                  |
+| 007   | `baa017889aa1a1c0` | Ramen in Tokyo with nori, egg and pork, near, in a blue-and-white bowl            |
+| 008   | `81e13017555bc0ae` | Churros frying in a street pan, a hand at work                                    |
+| 009   | `056072cfea1a3e86` | Tanghulu against a blue sky: red and curious, a mock-up photo                     |
+| 010   | `041dfed0b8af491e` | A dumpling stall of steamer baskets and its cook, wide; his face is small         |
+| 011   | `d2f0951745f103aa` | Pho with beef and meatballs in a green bowl                                       |
+| 012   | `ddb780c7d2a08b9f` | A market's great round grill of sausages in Teruel, people at work                |
+| 013   | `478a2390aac92520` | Skewers over smoke with the hands that turn them, near                            |
+| 014   | `ae93d7024b5a35e6` | A temple-fair yakitori stall under a red banner, wide                             |
+| 015   | `e15fe9d3ecc32ef6` | Takoyaki in their pan, near, dark and round                                       |
+| 016   | `1783bd3cd4f0c0d9` | Osh Bazaar in Bishkek: vegetables and people, wide; faces small                   |
+| 017   | `08a47224dca15408` | Xiaolongbao in a steamer, near, pale after the bazaar                             |
+| 018   | `8b76cb4a73219e5d` | Doner spits at a stall: one more kind and country to end the page                 |
+
+Two of the first eighteen were swapped once the page showed their tags: the miso ramen `3c3713adddb5b7fb` carries Open Images' "Pho" label as well as "Ramen" and read "Pho", and the Laotian noodle bowl `8d800c4ddbc12cf6` read "Noodle" where the page wanted a pho; a Tokyo ramen tagged "Ramen" and a pho tagged "Pho" took their places, of the same kind and colour, so the order still holds. The runners-up lost to a sibling of the same kind: a second yakitori stall and a second Japanese griddle, three churro plates against churros frying in the street, fish tacos against carne asada, pork dumplings, shumai and steamed buns against xiaolongbao, Pike Place against Osh Bazaar, five more skewer plates.
+
+Not verified by anyone but me: that these eighteen make a stranger hungry. No brand fills a frame; two titles name a restaurant (Pho King, Din Tai Fung), which the pictures do not show.
+
+## The review round
+
+The review of `6bef49c` ([pullrequestreview-6536954050](https://github.com/KaneNguyen03/contact-sheet/pull/11#pullrequestreview-6536954050)) passed it with four conditions and notes. Kane's three points came in the same round: the opening frames above, the tag and the gap after the count.
+
+**The tag.** Street food and Fast food, also plain food labels, now come last ([data-model.md](../data-model.md#tag)). Its effect on the first 100 frames and the two wider rules measured and left out are there. Red without it: `tagsOf gives the rarest class that names a tier…` ("expected 'Street food' to be 'Skewer'") and the committed manifest's test ("expected 'Street food' to be 'Kebab'").
+
+**The gap after "3,850".** The count sat in a box of `5ch`, wider than "3,850", to keep its place before the API answered. It is now plain text with tabular figures, and while the count is unknown a hidden "0,000" holds the same width. Red without it: the markup test of the loading lede. In the browser, at 390 and 1440 pixels, the space between "3,850" and "photos" measured 12 pixels, three spaces of the lede's font; it now measures 4, one space.
+
+**The opening frames in the code.** Red without them: the committed manifest's opening test, the seed's opening test and the API's paging test (fault G1 or G2). The real seed then caught a case no test had: swapping two listed photos stopped it with `UNIQUE constraint failed: images.position`, because the new holder of place 7 came in a batch before the old one left it. The seed now writes photos that move elsewhere first and every photo that moves into an opening place in one batch; the test "hands opening places from one photo to another, even one photo a batch" failed with that same error before the fix. The local seed runs of this round, on the seeded state: the first opening list and the tag rule, 45 photos changed, 294 rows written, 78,882 read, 675 s; the swap of two listed photos, stopped by that error; the same with the fix, 2 photos changed (the rest had moved in the batches before the error), 28 rows written, 19,024 read, 700 s. After it, the API's first page is the eighteen of the list, in order.
+
+| Review point                               | What changed                                                                       | Test, red without it                                                                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| S1, forward opens a photo partway down     | The photo page scrolls to its top on every arrival, by link, back or forward       | Only in the browser (no test renders `App.tsx`)                                                                                |
+| S2, focus lost after "Show frames"         | Focus goes to the first new frame, or to "Try again"                               | `focusAfterMore` in `shell.test.ts` (H10)                                                                                      |
+| S2 with N3, nothing announced              | One live region from the first render says each state once; inner roles removed    | `views.test.tsx` "stands one live region…" (H11)                                                                               |
+| S3, a failed page during a restore dropped | The store sets the failure where the button was; the entry keeps the pages it held | `gallery.test.ts` "says so when a page fails…" (H08); `pagesToKeep` (H09)                                                      |
+| S4, A4 the double-press guard              | —                                                                                  | `gallery.test.ts` "asks once…" (H01)                                                                                           |
+| S4, A6 the uncapped range                  | —                                                                                  | `views.test.tsx` "Show frames 073–087" (H02)                                                                                   |
+| S4, A8 and A9                              | —                                                                                  | the shell test and the skeleton assertion (H03, H04)                                                                           |
+| S4, A10 and A11                            | Decisions moved into `galleryLanding` and `linkAction`                             | `shell.test.ts` (H05, H06)                                                                                                     |
+| S4, A12                                    | —                                                                                  | `route.test.ts`, `navigate` with a stand-in `window` (H07)                                                                     |
+| N5, the strip numbered 21 to 26            | It carries the grid's own numbers, 013 to 018                                      | `views.test.tsx` (H12)                                                                                                         |
+| N10, a budget stop while removing          | —                                                                                  | `seed.test.ts` "still sweeps the bucket when its budget stops it while removing photos" (bend L2: "expected { … } to be null") |
+
+In the browser on the final build (`review.mjs`, kept with the other scripts outside the repository), 9 of 9: forward to a photo opens it at scroll 0 at 390 and 1440 pixels (the gallery was left at 1,072 and 431); Enter on "Show frames 019–036" puts focus on frame 019 and the next Tab on frame 020; the live region says "36 of 3,850 frames shown." and then "Noodle: 18 of 800 frames shown.", and there is one; after five pages, a reload whose third page answered 500 shows 36 frames, "Frames 037–054 did not load." and "Try again", the entry still holds 5 pages, and one press brings 54 frames.
+
+Words: N1 the speed table now names its server and gives both measures; N6 frame tags wrap at 200 percent instead of being cut, inside a word only when the word is wider than its frame, and the hero's words break only when longer than their line; N7 the offline banner says only what holds, "What is on the page stays."; N8 the lede says "with labels people checked". Limits with their entries, in [front-end.md](../front-end.md#limits): N2, N4, N9, and that no test renders `App.tsx`.
+
+The earlier browser scripts, run again on this round's build: behaviour 14 of 14, keyboard 6 of 6, attacks 16 of 16. Reflow first failed 2 of 32: at 320 and 390 pixels with text at 200 percent, frame tags set to wrap with `overflow-wrap: break-word` kept their longest word whole and scrolled the page sideways (391 pixels of page on 320). With `anywhere` they may break inside a word that is wider than the frame, and all 32 pass.
+
+Each fault was planted by a script that changed one snippet, ran the named tests and put the code back; the tree was clean after each run.
 
 ## Screenshots
 

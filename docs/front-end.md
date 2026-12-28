@@ -4,17 +4,18 @@ Plan entry 6: the application's shell, the gallery and the photo page, built fro
 
 ## Files
 
-| File                   | What it holds                                                                                                                                 |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main.tsx`         | Loads the styles and renders the application.                                                                                                 |
-| `src/app/App.tsx`      | The containers: which page an address names, the page titles, focus after a change of page, scroll kept in history, the photo page's loading. |
-| `src/app/route.ts`     | Reading an address, links that stay in the page, and what a history entry keeps. No router package: History does it for two routes.           |
-| `src/app/api.ts`       | The API's shapes and `ask()`, which sorts every answer into the few cases a page shows: offline, refused, missing, server.                    |
-| `src/app/gallery.ts`   | The gallery's store for the whole visit: pages, the next page, a stale cursor, races between filters, a frame whose picture fails.            |
-| `src/app/views.tsx`    | Everything drawn, as plain components of their props, so the tests render them on the server.                                                 |
-| `src/app/text.ts`      | The credit line's text, a frame's text alternative, frame numbers and page titles.                                                            |
-| `src/styles/app.css`   | The mock-ups' CSS that the two pages use, with the additions this entry needed; `tokens.css` is unchanged.                                    |
-| `src/app/*.test.ts(x)` | The store, the routes and texts, and the markup of every view and state.                                                                      |
+| File                   | What it holds                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/main.tsx`         | Loads the styles and renders the application.                                                                                              |
+| `src/app/App.tsx`      | The containers: which page an address names, and the effects that carry out what `shell.ts` decides; the photo page's loading.             |
+| `src/app/shell.ts`     | What the shell decides, without a DOM: page titles, where a page lands and where focus goes, what a link does, what a history entry keeps. |
+| `src/app/route.ts`     | Reading an address, links that stay in the page, and what a history entry keeps. No router package: History does it for two routes.        |
+| `src/app/api.ts`       | The API's shapes and `ask()`, which sorts every answer into the few cases a page shows: offline, refused, missing, server.                 |
+| `src/app/gallery.ts`   | The gallery's store for the whole visit: pages, the next page, a stale cursor, races between filters, a frame whose picture fails.         |
+| `src/app/views.tsx`    | Everything drawn, as plain components of their props, so the tests render them on the server.                                              |
+| `src/app/text.ts`      | The credit line's text, a frame's text alternative, frame numbers and page titles.                                                         |
+| `src/styles/app.css`   | The mock-ups' CSS that the two pages use, with the additions this entry needed; `tokens.css` is unchanged.                                 |
+| `src/app/*.test.ts(x)` | The store, the routes and texts, and the markup of every view and state.                                                                   |
 
 ## Pages and addresses
 
@@ -27,9 +28,13 @@ Plan entry 6: the application's shell, the gallery and the photo page, built fro
 
 A photo the API does not know (removed, held out, mistyped) shows "No photo has this address." Only `/api/*` reaches the Worker; every other path gets `index.html`, and the page decides.
 
-**History.** A link inside the page calls `navigate()`, which first writes the scroll of the page left into its history entry, then pushes the new address. The gallery also writes how many pages it has loaded and which frame was opened. Back, forward and a reload read that entry: the gallery loads the same number of pages, scrolls to the same place and puts focus on the frame that was opened. `history.scrollRestoration` is `manual`, because the browser would restore the scroll before the frames exist. "Back to the collection" uses `history.back()` when the photo was opened from the gallery, so the place is kept; on a shared photo address it opens `/`.
+**History.** A link inside the page calls `navigate()`, which first writes the scroll of the page left into its history entry, then pushes the new address. The gallery also writes how many pages it has loaded and which frame was opened. Back, forward and a reload read that entry: the gallery loads the same number of pages, scrolls to the same place and puts focus on the frame that was opened. `history.scrollRestoration` is `manual`, because the browser would restore the scroll before the frames exist. "Back to the collection" uses `history.back()` when the photo was opened from the gallery, so the place is kept; on a shared photo address it opens `/`. A photo page opens at its top whether it is reached by a link, back or forward. If a page fails while a reloaded entry's pages come back, the frames before it stay, its failure and "Try again" stand where the button was, and the entry keeps the page count it held, so one press goes on from there and a reload tries again.
 
-**Focus.** After a change of page, focus goes to the new page's `h1` (or, back in the gallery, to the frame that was opened). On the first load it stays where the browser puts it. A filter change keeps focus on the chosen chip.
+**Focus.** After a change of page, focus goes to the new page's `h1` (or, back in the gallery, to the frame that was opened). On the first load it stays where the browser puts it. A filter change keeps focus on the chosen chip. After "Show frames" or its "Try again", focus moves to the first new frame, or to "Try again" when the page failed, so the next Tab goes on from the frames just added.
+
+## The opening frames
+
+The gallery opens with eighteen photos chosen by eye, listed in [`seed/opening.ts`](../seed/opening.ts): skewers, a night market, tacos, roast ducks, bánh mì, a night street kitchen, ramen, churros frying, tanghulu, a dumpling stall, pho, a market grill, skewers over smoke, a temple-fair stall, takoyaki, a bazaar, xiaolongbao and doner, dishes of Mexico, Vietnam, China, Japan and Turkey, in places their titles name as Morocco, Thailand, Japan, Spain, Kyrgyzstan and California. They alternate near and wide, and no two of the same kind or colour stand side by side at two, three or six columns. The seed gives them positions 1 to 18, so the API, its cursors and counts are unchanged ([data-model.md](data-model.md#gallery-order)). The [QA log](qa/entry-06-gallery.md#the-opening-frames) says how they were chosen, with the contact sheets of the eighteen and the runners-up.
 
 ## Two decisions
 
@@ -73,27 +78,27 @@ A picture's address carries the first 16 digits of its hash (`?v=`). The API ans
 
 ## Speed
 
-Measured on local `workerd` with the real seed, first visit, cache off; [QA log](qa/entry-06-gallery.md#speed) for the method.
+Measured on local `workerd` with the real seed, first visit, cache off; [QA log](qa/entry-06-gallery.md#speed) for the method. Bytes received are counted twice: from the built Worker run by `wrangler dev`, which sends the script and styles gzipped as a host would, and from `vite preview`, which sends them uncompressed.
 
-| Page, width         | Requests | Bytes received | Pictures                       | Fonts            | Layout shift |
-| ------------------- | -------- | -------------- | ------------------------------ | ---------------- | ------------ |
-| Gallery, 390 px     | 26       | 1,767,474      | 18 thumbnails, 1,322,894 bytes | 4, 169,340 bytes | 0            |
-| Gallery, 1440 px    | 26       | 1,767,474      | 18 thumbnails, 1,322,894 bytes | 4, 169,340 bytes | 0.0011       |
-| Photo page, 390 px  | 8        | 685,083        | 1 large picture, 288,021 bytes | 3, 128,775 bytes | 0            |
-| Photo page, 1440 px | 8        | 685,084        | 1 large picture, 288,021 bytes | 3, 128,776 bytes | 0            |
+| Page, width         | Requests | From the built Worker | From `vite preview` | Pictures                       | Fonts            | Layout shift |
+| ------------------- | -------- | --------------------- | ------------------- | ------------------------------ | ---------------- | ------------ |
+| Gallery, 390 px     | 26       | 1,736,436             | 1,930,428           | 18 thumbnails, 1,483,731 bytes | 4, 168,740 bytes | 0            |
+| Gallery, 1440 px    | 26       | 1,736,436             | 1,930,428           | 18 thumbnails, 1,483,731 bytes | 4, 168,740 bytes | 0.0011       |
+| Photo page, 390 px  | 8        | 498,528               | 686,774             | 1 large picture, 287,923 bytes | 3, 128,325 bytes | 0            |
+| Photo page, 1440 px | 8        | 498,521               | 686,774             | 1 large picture, 287,923 bytes | 3, 128,325 bytes | 0            |
 
-The rest of each row is the document (1,147 bytes), the script (243,713), the styles (22,036) and one API answer (8,344 for a gallery page, 1,391 for a photo). The one shift left, at 1440 pixels, has the film strip as its source, when its pictures arrive; [web.dev](https://web.dev/articles/cls) counts 0.1 or less as good.
+From the built Worker, the rest of each row is the script (76,093 bytes gzipped, 245,436 from `vite preview`), the styles (4,768 and 22,010), the document (616) and one API answer (2,488 for a gallery page, 796 for a photo). The opening frames' thumbnails weigh 1,483,731 bytes against 1,322,894 for the eighteen the gallery opened with before. The one shift left, at 1440 pixels, has the film strip as its source, when its pictures arrive; [web.dev](https://web.dev/articles/cls) counts 0.1 or less as good.
 
 - Every picture has its `width` and `height` before it loads, and the grid's frames have a fixed 4:3 box, so nothing jumps.
 - The first six frames load at once (`loading="eager"`), the rest lazily; the photo page's picture has `fetchpriority="high"`.
-- The film strip reuses six thumbnails of the first page, so it costs no request.
+- The film strip reuses six thumbnails of the first page, so it costs no request. Six other photos there would cost six more thumbnail requests, about 495 KB at the first page's average of 82 KB, more than a quarter of the whole first screen; the strip keeps frames 013 to 018, and numbers them so.
 - The fonts come from our own address, bundled by Vite from `src/styles/fonts/`. `index.html` preloads the three every page uses (Be Vietnam Pro 400 and 600, IBM Plex Mono 400): without it the gallery at 390 pixels moved by 0.04 when the fonts swapped in, since the browser found them only after the script had drawn the page.
-- The local runtime sends the script and styles uncompressed (244 KB and 22 KB); gzip makes them about 76 KB and 4.5 KB (`npm run build`), which is what a compressing host would send; not measured on Cloudflare, since this entry has no account.
-- On a phone, Chrome's own distance for lazy images loads all 18 thumbnails of the first page (about 1.3 MB); a smaller first page on narrow screens is the lever if that matters.
+- `vite preview` sends the script and styles uncompressed; the built Worker gzips them (76 KB and 4.8 KB), as the table shows. Not measured on Cloudflare, since this entry has no account.
+- On a phone, Chrome's own distance for lazy images loads all 18 thumbnails of the first page (about 1.5 MB); a smaller first page on narrow screens is the lever if that matters.
 
 ## Access
 
-A skip link first; landmarks (`header`, `nav` "Main", `main`, `footer`, `nav` "Site"); one `h1` on every page, loading included; names for every control; visible focus from the tokens' focus ring; text at 200 percent and a screen of 320 pixels without sideways scrolling; reduced motion stops the skeleton's shimmer; both colour schemes from the tokens. The keyboard path the QA log follows: skip link, chips, every frame, "Show frames", the footer; a frame, its photo page, back to the same frame.
+A skip link first; landmarks (`header`, `nav` "Main", `main`, `footer`, `nav` "Site"); one `h1` on every page, loading included; names for every control; visible focus from the tokens' focus ring; text at 200 percent and a screen of 320 pixels without sideways scrolling; reduced motion stops the skeleton's shimmer; both colour schemes from the tokens. One live region stands in the gallery from the first render and says each state once: "Loading frames 001–018.", "18 of 3,850 frames shown.", a filter's result ("Noodle: 18 of 800 frames shown."), a next page, a page that failed; the loading lines and notices themselves carry no role, so nothing is said twice. The keyboard path the QA log follows: skip link, chips, every frame, "Show frames", the footer; a frame, its photo page, back to the same frame.
 
 ## For whoever builds the next screen
 
@@ -124,7 +129,11 @@ A skip link first; landmarks (`header`, `nav` "Main", `main`, `footer`, `nav` "S
 
 ## Limits
 
-- The film strip repeats six frames of the first page (frames 013–018), to cost no request; with a phone's narrow grid they are far below it.
-- A frame's tag is the rarest class that names a tier ([data-model.md](data-model.md#tag)); the mock-ups' hand-picked tags (Tanghulu, Jiaozi) are not in the data.
+- The film strip repeats six frames of the first page (frames 013–018), to cost no request (see Speed); with a phone's narrow grid they are far below it.
+- A frame's tag is the rarest class that names a tier, with Street food and Fast food only when a photo has no other ([data-model.md](data-model.md#tag)); 36 of the first 100 frames still read "Street food", because they carry no other such class. The mock-ups' hand-picked tags (Tanghulu, Jiaozi) are not classes of the theme.
 - The API gives no short description for a picture; the caption's first sentence stands in, and some read awkwardly ("Some food items are pinned with sticks and…").
 - There is no route for the hand-checked labelling page or for `/evals` and `/status`; they come with their entries.
+- **No test renders `App.tsx`.** Its decisions are functions in `shell.ts` with their tests; that the containers call them (the focus, the scroll, `history.back()`) is checked only by the browser scripts of the QA log, until entry 7's end-to-end tests or a DOM library for Vitest.
+- **A restore asks for its pages one at a time, with no cap:** fifty pages came back in 49 seconds at a load of 25 to 30 in the review. Entry 33's performance pass caps it or asks once with a larger `limit`.
+- **One thumbnail size for every width and density**, and the six eager frames are not on a phone's first screen. Entry 33 adds `srcset`, `sizes` and an eager count by width.
+- **A direction control in a title reaches `document.title` unisolated**, so the tab can show " · Contact Sheet" reversed; no seeded title holds one. Entry 27, where visitors write titles, isolates it.
