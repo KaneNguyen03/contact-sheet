@@ -123,6 +123,22 @@ describe("GET /api/photos", () => {
     );
   });
 
+  it("gives no cursor to an empty page when the gallery is a whole number of pages", async () => {
+    for (const limit of [5, 10]) {
+      const pages: number[] = [];
+      let next: string | null = "";
+      while (next !== null && pages.length < 5) {
+        const cursor: string = next ? `&cursor=${next}` : "";
+        const { body } = await json<Page>(
+          `/api/photos?limit=${limit}${cursor}`,
+        );
+        pages.push(body.photos.length);
+        next = body.next;
+      }
+      expect(pages).toEqual(Array.from({ length: 10 / limit }, () => limit));
+    }
+  });
+
   it("pages through the whole gallery and through one filter with cursors, in gallery order", async () => {
     expect(await walk("")).toEqual(inGalleryOrder(rows));
     expect(await walk("&filter=skewer")).toEqual(
@@ -153,9 +169,14 @@ describe("GET /api/photos", () => {
     ],
     [
       "a cursor from another filter",
-      "This cursor belongs to another filter.",
+      "This cursor belongs to another filter. Start again without a cursor.",
       async () =>
         `/api/photos?filter=skewer&cursor=${await cursorFor("&filter=noodle")}`,
+    ],
+    [
+      "a cursor of the whole gallery beside a filter nobody offers",
+      "This cursor belongs to another filter. Start again without a cursor.",
+      async () => `/api/photos?filter=pizza&cursor=${await cursorFor("")}`,
     ],
     [
       "a filter nobody offers",
@@ -262,12 +283,13 @@ describe("GET /api/photos", () => {
         `/api/photos/${String(rows[0]?.imageId)}`,
         `/api/photos/${String(rows[0]?.imageId)}/thumb.jpg`,
         "/api/health",
+        "/api/nothing",
       ]) {
         const response = await get(path, { method });
         expect(response.status).toBe(405);
         expect(response.headers.get("allow")).toBe("GET, HEAD");
         expect(await response.json()).toEqual({
-          error: "This address only answers GET and HEAD.",
+          error: "This API only answers GET and HEAD.",
         });
       }
     },
@@ -393,6 +415,13 @@ describe("GET and HEAD /api/photos/:id/:picture", () => {
       expect(response.headers.get("etag")).toBe(etag);
       expect(await response.text()).toBe("");
     }
+    for (const oneOtherTag of ['"a,*,b"', 'W/"x,*,y"']) {
+      const response = await get(body.pictures.large.src, {
+        headers: { "If-None-Match": oneOtherTag },
+      });
+      expect(response.status).toBe(200);
+      await response.arrayBuffer();
+    }
     expect(
       (
         await get(body.pictures.large.src, {
@@ -400,7 +429,7 @@ describe("GET and HEAD /api/photos/:id/:picture", () => {
         })
       ).status,
     ).toBe(200);
-    await worker.env.PICTURES.delete([pictureKey(body.id, "large")]);
+    await worker.env.PICTURES.delete([pictureKey(body.id, etag.slice(1, -1))]);
     const unchanged = await get(body.pictures.large.src, {
       headers: { "If-None-Match": etag },
     });

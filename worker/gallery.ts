@@ -82,7 +82,7 @@ export async function galleryPage(c: Context<{ Bindings: Env }>) {
   if (cursor && cursor.filter !== filter) {
     throw refusal(
       400,
-      "This cursor belongs to another filter. Start again from the first page of this one.",
+      "This cursor belongs to another filter. Start again without a cursor.",
     );
   }
   const db = c.env.DB;

@@ -5,7 +5,12 @@ import sharp from "sharp";
 import { getPlatformProxy } from "wrangler";
 import { entriesOf } from "./entries.ts";
 import { readHeldOut, readManifest, seedable } from "./manifest.ts";
-import { seed, type SeedBindings } from "./store.ts";
+import {
+  defaultPhotosPerBatch,
+  firstPhotoCostBound,
+  seed,
+  type SeedBindings,
+} from "./store.ts";
 
 const usage = `Usage: npm run seed -- --data <folder outside the repository> [--budget <rows>]
 
@@ -37,8 +42,11 @@ async function main(): Promise<number> {
     return 2;
   }
   const budget = Number(values.budget);
-  if (!Number.isInteger(budget) || budget < 1) {
-    console.error("--budget must be a positive whole number.");
+  const smallestBudget = defaultPhotosPerBatch * firstPhotoCostBound;
+  if (!Number.isInteger(budget) || budget < smallestBudget) {
+    console.error(
+      `--budget must be at least ${count(smallestBudget)}: a batch holds up to ${defaultPhotosPerBatch} photos, each assumed to cost up to ${firstPhotoCostBound} rows written, so a smaller budget could never write one.`,
+    );
     return 2;
   }
 
@@ -82,7 +90,7 @@ async function main(): Promise<number> {
       `Photos: ${count(report.added)} added, ${count(report.changed)} changed, ${count(report.unchanged)} unchanged, ${count(report.removed)} removed.`,
     );
     console.log(
-      `Pictures: ${count(report.picturesWritten)} written, ${count(report.picturesKept)} kept, ${count(report.picturesRemoved)} removed.`,
+      `Pictures: ${count(report.picturesWritten)} written, ${count(report.picturesKept)} kept, ${count(report.picturesRemoved)} removed; ${count(report.listings)} bucket listings.`,
     );
     console.log(
       `D1: ${count(report.rowsWritten)} rows written in ${count(report.batches)} batches, ${count(report.rowsRead)} rows read; at most ${count(report.mostRowsPerPhoto)} rows written per photo in a batch.`,

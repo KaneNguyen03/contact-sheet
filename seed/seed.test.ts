@@ -80,11 +80,17 @@ const dump = async () => ({
 
 const pictureMetadata = async (ids: readonly string[]) =>
   Promise.all(
-    ids.flatMap((id) =>
+    (
+      await all<{ id: string; thumb_sha256: string; large_sha256: string }>(
+        `SELECT id, thumb_sha256, large_sha256 FROM images WHERE id IN (${ids.map((id) => `'${id}'`).join(", ")})`,
+      )
+    ).flatMap((row) =>
       pictureVariants.map(async (variant) => {
-        const head = await worker.env.PICTURES.head(pictureKey(id, variant));
+        const head = await worker.env.PICTURES.head(
+          pictureKey(row.id, row[`${variant}_sha256`]),
+        );
         return {
-          id,
+          id: row.id,
           variant,
           size: head?.size,
           sha256: head?.customMetadata?.sha256,
@@ -92,6 +98,14 @@ const pictureMetadata = async (ids: readonly string[]) =>
       }),
     ),
   );
+
+const keysOf = async (id: string) =>
+  (
+    await worker.env.PICTURES.list({
+      prefix: `corpus/${id}/`,
+      include: ["customMetadata"],
+    })
+  ).objects.length;
 
 const counts = async () =>
   Object.fromEntries(
@@ -254,9 +268,7 @@ describe("seed", () => {
     ).toEqual([]);
     expect(await all("SELECT * FROM comments")).toEqual([]);
     expect(await all("SELECT rowid FROM search_fts")).toHaveLength(7);
-    expect(
-      (await pictureMetadata([droppedId])).map((object) => object.sha256),
-    ).toEqual([undefined, undefined]);
+    expect(await keysOf(droppedId)).toBe(0);
     expect(await counts()).toMatchObject({ all: 7, skewer: 3 });
   });
 
@@ -293,7 +305,7 @@ describe("seed", () => {
     }).toEqual({
       tagsMoved: 2,
       rowsWritten: 11,
-      rowsRead: 60,
+      rowsRead: 68,
     });
     expect(
       await all("SELECT body FROM comments WHERE image_id = ?", id),
@@ -303,6 +315,37 @@ describe("seed", () => {
       "SELECT rowid FROM search_fts WHERE search_fts MATCH 'night'",
     );
     expect(found).toHaveLength(1);
+  });
+
+  it("writes a credit correction that changes only the author and the profile link", async () => {
+    await seed(worker.env, entries, { budget: 100_000 });
+    const corrected = fixture.rows.map((row, index) =>
+      index === 2
+        ? {
+            ...row,
+            author: "Corrected Name",
+            authorProfileUrl: "https://www.flickr.com/people/corrected/",
+          }
+        : row,
+    );
+    const report = await seed(
+      worker.env,
+      await entriesFrom(corrected, fixture.photosDir),
+      { budget: 100_000 },
+    );
+    expect(report).toMatchObject({
+      changed: 1,
+      unchanged: 7,
+      picturesWritten: 0,
+    });
+    const id = String(fixture.rows[2]?.imageId);
+    const photo = (await (
+      await worker.server.fetch(`/api/photos/${id}`)
+    ).json()) as { attribution: Record<string, string> };
+    expect(photo.attribution).toMatchObject({
+      author: "Corrected Name",
+      authorProfileUrl: "https://www.flickr.com/people/corrected/",
+    });
   });
 
   it("moves a photo whose tier changed to its new place, and its comments go with its old rows", async () => {
@@ -449,6 +492,25 @@ describe("a photo whose file is missing", () => {
       ]);
     } finally {
       rmSync(changed.dataDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the seed command", () => {
+  it("refuses a budget smaller than one batch can need, and says why", () => {
+    const dir = mkdtempSync(join(tmpdir(), "contact-sheet-budget-"));
+    try {
+      const run = spawnSync(
+        process.execPath,
+        ["seed/cli.ts", "--data", dir, "--budget", "1999"],
+        { encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } },
+      );
+      expect(run.status).toBe(2);
+      expect(run.stderr.trim()).toBe(
+        "--budget must be at least 2,000: a batch holds up to 50 photos, each assumed to cost up to 40 rows written, so a smaller budget could never write one.",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

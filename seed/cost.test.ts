@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startWorker } from "./fixtures.ts";
+import { rebuildImageSources, startWorker } from "./fixtures.ts";
 import { readHeldOut, readManifest, seedable } from "./manifest.ts";
 import {
   seed,
@@ -74,7 +74,7 @@ describe("a full seed of the committed manifest", () => {
       mostRowsPerPhoto: first.mostRowsPerPhoto,
     }).toEqual({
       rowsWritten: 26_738,
-      rowsRead: 217_239,
+      rowsRead: 221_089,
       mostRowsPerPhoto: 8,
     });
 
@@ -84,6 +84,58 @@ describe("a full seed of the committed manifest", () => {
       rowsWritten: 0,
       batches: 0,
     });
-    expect(second.rowsRead).toBe(7700);
-  });
+    expect(second.rowsRead).toBe(11_550);
+  }, 600_000);
+
+  it("keeps every photo, comment, filter row and search row through the rebuild a wider origin check needs", async () => {
+    const db = worker.env.DB;
+    await db.batch(
+      [
+        ["'Seen at the night market.'", "NULL", 600],
+        ["'Same stall, other day.'", "'2026-12-27T11:00:00Z'", 400],
+      ].map(([body, removed, count]) =>
+        db.prepare(
+          `INSERT INTO comments (image_id, body, created_at, removed_at)
+           SELECT id, ${body}, '2026-12-27T10:00:00Z', ${removed} FROM images ORDER BY position LIMIT ${count}`,
+        ),
+      ),
+    );
+    const dump = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          [
+            "SELECT * FROM image_sources ORDER BY image_id",
+            "SELECT * FROM images ORDER BY position",
+            "SELECT * FROM image_filters ORDER BY filter, position",
+            "SELECT * FROM gallery_filters ORDER BY shown_at",
+            "SELECT * FROM comments ORDER BY id",
+            "SELECT rowid, title, caption, comments FROM search_fts ORDER BY rowid",
+          ].map(async (query) => [
+            query,
+            (await db.prepare(query).all()).results,
+          ]),
+        ),
+      );
+    const before = await dump();
+    expect(before["SELECT * FROM comments ORDER BY id"]).toHaveLength(1000);
+
+    const results = await rebuildImageSources(db, ["open-images-v7", "upload"]);
+    expect(await dump()).toEqual(before);
+    expect(
+      (await db.prepare("PRAGMA foreign_key_check").all()).results,
+    ).toEqual([]);
+    expect({
+      rowsWritten: results.reduce(
+        (sum, result) => sum + result.meta.rows_written,
+        0,
+      ),
+      rowsRead: results.reduce((sum, result) => sum + result.meta.rows_read, 0),
+    }).toEqual({ rowsWritten: 54_655, rowsRead: 404_850 });
+    const table = await db
+      .prepare("SELECT sql FROM sqlite_master WHERE name = 'image_sources'")
+      .all<{ sql: string }>();
+    expect(table.results[0]?.sql).toContain(
+      "CHECK (origin IN ('open-images-v7', 'upload'))",
+    );
+  }, 600_000);
 });

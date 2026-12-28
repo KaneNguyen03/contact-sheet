@@ -6,8 +6,8 @@ export const pictureVariants = ["thumb", "large"] as const;
 
 export type PictureVariant = (typeof pictureVariants)[number];
 
-export const pictureKey = (photoId: string, variant: PictureVariant) =>
-  `corpus/${photoId}/${variant}.jpg`;
+export const pictureKey = (photoId: string, sha256: string) =>
+  `corpus/${photoId}/${sha256}.jpg`;
 
 export const pictureVersion = (sha256: string) => sha256.slice(0, 16);
 

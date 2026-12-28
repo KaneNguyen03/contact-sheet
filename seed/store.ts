@@ -95,11 +95,14 @@ export interface SeedReport {
   rowsRead: number;
   batches: number;
   mostRowsPerPhoto: number;
+  listings: number;
   stopped: boolean;
 }
 
 /** Rows written per photo assumed before any batch is measured; a test keeps it at least twice the real cost. */
 export const firstPhotoCostBound = 40;
+
+export const defaultPhotosPerBatch = 50;
 
 export const picturePrefix = "corpus/";
 
@@ -146,10 +149,11 @@ async function readStored(db: SeedDatabase) {
   return { stored, rowsRead: result.meta.rows_read };
 }
 
-async function listPictures(bucket: SeedBucket) {
+async function listPictures(bucket: SeedBucket, report: SeedReport) {
   const pictures = new Map<string, StoredPicture>();
   let cursor: string | undefined;
   do {
+    report.listings += 1;
     const page = await bucket.list({
       prefix: picturePrefix,
       include: ["customMetadata"],
@@ -176,16 +180,11 @@ async function planPictures(
   entry: SeedEntry,
 ): Promise<PicturePlan> {
   const { photo } = entry;
-  const largeKey = pictureKey(photo.id, "large");
-  const thumbKey = pictureKey(photo.id, "thumb");
+  const largeKey = pictureKey(photo.id, photo.sha256);
   const writes: PicturePlan["writes"] = [];
   let large: Uint8Array | undefined;
   const readLarge = async () => (large ??= await entry.read());
-  const storedLarge = pictures.get(largeKey);
-  if (
-    storedLarge?.customMetadata?.sha256 !== photo.sha256 ||
-    storedLarge.size !== entry.bytes
-  ) {
+  if (pictures.get(largeKey)?.size !== entry.bytes) {
     writes.push({
       key: largeKey,
       data: await readLarge(),
@@ -194,20 +193,22 @@ async function planPictures(
     });
   }
   const source = `${photo.sha256}:${thumbRecipe}`;
-  const storedThumb = pictures.get(thumbKey);
-  const kept = storedThumb?.customMetadata;
-  let thumb =
-    kept?.source === source &&
-    sha256Pattern.test(kept.sha256 ?? "") &&
-    Number(kept.width) > 0 &&
-    Number(kept.height) > 0
-      ? {
-          sha256: kept.sha256 as string,
-          bytes: storedThumb?.size ?? 0,
-          width: Number(kept.width),
-          height: Number(kept.height),
-        }
-      : undefined;
+  const kept = [...pictures.values()].find(
+    ({ key, customMetadata: meta }) =>
+      meta?.source === source &&
+      sha256Pattern.test(meta.sha256 ?? "") &&
+      key === pictureKey(photo.id, meta.sha256 ?? "") &&
+      Number(meta.width) > 0 &&
+      Number(meta.height) > 0,
+  );
+  let thumb = kept?.customMetadata
+    ? {
+        sha256: kept.customMetadata.sha256 ?? "",
+        bytes: kept.size,
+        width: Number(kept.customMetadata.width),
+        height: Number(kept.customMetadata.height),
+      }
+    : undefined;
   if (!thumb) {
     const made = await makeThumb(await readLarge());
     thumb = {
@@ -217,7 +218,7 @@ async function planPictures(
       height: made.height,
     };
     writes.push({
-      key: thumbKey,
+      key: pictureKey(photo.id, made.sha256),
       data: made.data,
       sha256: made.sha256,
       metadata: {
@@ -330,8 +331,10 @@ const isUnchanged = (plan: RowPlan) =>
 
 /**
  * Brings the database and the bucket to the photos given: pictures first,
- * then each batch of photos' rows in one transaction, so a reader never sees
- * a row whose pictures are missing. Unchanged photos cost no write.
+ * each under a key named by its hash, then each batch of photos' rows in one
+ * transaction, then a sweep of every picture no row names. A reader never
+ * sees a row whose pictures are missing, nor a key whose bytes changed.
+ * Unchanged photos cost no write.
  */
 export async function seed(
   bindings: SeedBindings,
@@ -339,7 +342,7 @@ export async function seed(
   options: SeedOptions,
 ): Promise<SeedReport> {
   const { DB: db, PICTURES: bucket } = bindings;
-  const photosPerBatch = options.photosPerBatch ?? 50;
+  const photosPerBatch = options.photosPerBatch ?? defaultPhotosPerBatch;
   const report: SeedReport = {
     photos: entries.length,
     added: 0,
@@ -353,11 +356,12 @@ export async function seed(
     rowsRead: 0,
     batches: 0,
     mostRowsPerPhoto: 0,
+    listings: 0,
     stopped: false,
   };
   const { stored, rowsRead } = await readStored(db);
   report.rowsRead += rowsRead;
-  const pictures = await listPictures(bucket);
+  const pictures = await listPictures(bucket, report);
   const costBound = () =>
     Math.max(firstPhotoCostBound, 2 * report.mostRowsPerPhoto);
   const fits = (photos: number) =>
@@ -387,7 +391,7 @@ export async function seed(
     const ids = gone.slice(start, start + photosPerBatch);
     if (!fits(ids.length)) {
       report.stopped = true;
-      return report;
+      break;
     }
     await run(
       [
@@ -399,16 +403,15 @@ export async function seed(
       ],
       ids.length,
     );
-    const keys = ids.flatMap((id) =>
-      pictureVariants.map((variant) => pictureKey(id, variant)),
-    );
-    await bucket.delete(keys);
     report.removed += ids.length;
-    report.picturesRemoved += keys.length;
   }
 
   const tags = tagsOf(entries.map((entry) => entry.photo));
-  for (let start = 0; start < entries.length; start += photosPerBatch) {
+  for (
+    let start = 0;
+    start < entries.length && !report.stopped;
+    start += photosPerBatch
+  ) {
     const chunk = entries.slice(start, start + photosPerBatch);
     const plans: (RowPlan & { pictures: PicturePlan })[] = [];
     for (const entry of chunk) {
@@ -426,7 +429,7 @@ export async function seed(
     const changing = plans.filter((plan) => !isUnchanged(plan));
     if (changing.length && !fits(changing.length)) {
       report.stopped = true;
-      return report;
+      break;
     }
     const writes = plans.flatMap((plan) => plan.pictures.writes);
     await Promise.all(
@@ -448,6 +451,25 @@ export async function seed(
     }
     if (changing.length)
       await run(statementsFor(db, changing), changing.length);
+  }
+
+  const named = await db
+    .prepare("SELECT id, large_sha256, thumb_sha256 FROM images")
+    .all<{ id: string; large_sha256: string; thumb_sha256: string }>();
+  report.rowsRead += named.meta.rows_read;
+  const keep = new Set(
+    named.results.flatMap((row) => [
+      pictureKey(row.id, row.large_sha256),
+      pictureKey(row.id, row.thumb_sha256),
+    ]),
+  );
+  const unnamed = [...(await listPictures(bucket, report)).keys()].filter(
+    (key) => !keep.has(key),
+  );
+  for (let start = 0; start < unnamed.length; start += 1000) {
+    const keys = unnamed.slice(start, start + 1000);
+    await bucket.delete(keys);
+    report.picturesRemoved += keys.length;
   }
   return report;
 }

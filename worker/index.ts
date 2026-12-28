@@ -9,7 +9,7 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.use("/api/*", async (c, next) => {
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
-    throw refusal(405, "This address only answers GET and HEAD.", {
+    throw refusal(405, "This API only answers GET and HEAD.", {
       Allow: "GET, HEAD",
     });
   }

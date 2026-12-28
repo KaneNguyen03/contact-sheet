@@ -23,10 +23,11 @@ export function matchesEtag(
   sha256: string,
 ): boolean {
   if (header === undefined) return false;
+  if (header.trim() === "*") return true;
   return header
     .split(",")
     .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === `"${sha256}"`);
+    .some((tag) => tag === `"${sha256}"`);
 }
 
 export function rangeOf(
@@ -104,7 +105,7 @@ export async function picture(c: Context<{ Bindings: Env }>) {
     });
   }
   const object = await c.env.PICTURES.get(
-    pictureKey(id, variant),
+    pictureKey(id, row.sha256),
     range ? { range } : {},
   );
   if (!object) {

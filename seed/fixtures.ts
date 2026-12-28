@@ -148,3 +148,38 @@ export function rowsReadByRoute(logs: readonly { message: string }[]) {
   }
   return byRoute;
 }
+
+/**
+ * Rebuilds `image_sources` with a wider origin check, the way a later
+ * migration must: the photos, comments and their filter and search rows are
+ * kept by copying images and comments aside and inserting them again.
+ */
+export async function rebuildImageSources(
+  db: SeedBindings["DB"],
+  origins: readonly string[],
+) {
+  const table = await db
+    .prepare("SELECT sql FROM sqlite_master WHERE name = 'image_sources'")
+    .all<{ sql: string }>();
+  const create = (table.results[0]?.sql ?? "")
+    .replace("CREATE TABLE image_sources", "CREATE TABLE image_sources_new")
+    .replace(
+      "CHECK (origin = 'open-images-v7')",
+      `CHECK (origin IN (${origins.map((origin) => `'${origin}'`).join(", ")}))`,
+    );
+  return db.batch(
+    [
+      create,
+      "INSERT INTO image_sources_new SELECT * FROM image_sources",
+      "CREATE TABLE images_copy AS SELECT * FROM images",
+      "CREATE TABLE comments_copy AS SELECT * FROM comments",
+      "DELETE FROM image_filters",
+      "DROP TABLE image_sources",
+      "ALTER TABLE image_sources_new RENAME TO image_sources",
+      "INSERT INTO images SELECT * FROM images_copy",
+      "INSERT INTO comments SELECT * FROM comments_copy",
+      "DROP TABLE images_copy",
+      "DROP TABLE comments_copy",
+    ].map((statement) => db.prepare(statement)),
+  );
+}
