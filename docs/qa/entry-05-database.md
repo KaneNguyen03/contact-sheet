@@ -213,3 +213,109 @@ On commit `31e1b5e`, in a clean install (`npm ci` replaced `node_modules`), one 
 | `npm test`          | exit 0: "Test Files 23 passed (23)", "Tests 395 passed (395)", 226.84 s                                     |
 
 The branch was then rebased onto `main`, which had changed only `README.md` meanwhile (pull request #9); this entry's README lines were merged into the new text. The gates ran again in a clean install on the final head, followed by three test runs in a row; those runs and the CI run are in the pull request's "logs" comment.
+
+## Review round
+
+Inputs: the independent review on `workerd` ([pull request review](https://github.com/KaneNguyen03/contact-sheet/pull/10#pullrequestreview-6529511068), pass with conditions SF1 and SF2), and two readers on another computer who attacked the seed, the schema and the API on stand-ins (findings D-1 to D-13 and A-1 to A-10), each finding run again by a second reader who had not written it. Every point was reproduced here on the local `workerd` runtime before it was changed.
+
+### Red on `8fb3674`
+
+The new tests were written first and run against the code of `8fb3674`, with only the test files and `seed/fixtures.ts` (a new helper) changed: 20 failed, 69 passed.
+
+| Test                                                                                         | Finding                       | Failure on `8fb3674`                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pictures.test.ts` › is never served under another picture's tag, length or year of caching… | SF1, A-1, D-6                 | Read between the bucket and the row, the old address gave a tag that is not the body's hash, a `HEAD` length that is not the body's, and a range cut from the old size: 12 false answers |
+| `pictures.test.ts` › stopped between the bucket and the rows…                                | SF1, D-6                      | 6 false answers on the old addresses while the run was stopped                                                                                                                           |
+| `pictures.test.ts` › stopped between the rows and the sweep…                                 | D-2, A-2                      | The run had no sweep to stop: "promise resolved … instead of rejecting"                                                                                                                  |
+| `pictures.test.ts` › stopped while the sweep deletes…                                        | D-2, A-2                      | The removed photo's two pictures were still in the bucket after the next run: 15 keys where the rows name 14                                                                             |
+| `pictures.test.ts` › counts as removed only the pictures that were in the bucket             | D-13                          | `picturesRemoved: 2` for a photo whose pictures were already gone                                                                                                                        |
+| `pictures.test.ts` › remakes every thumbnail when the recipe changes…                        | SF1, Note on entry 4's item 8 | 192 false answers while the thumbnails were remade in place                                                                                                                              |
+| `seed.test.ts` › refuses a budget smaller than one batch can need…                           | D-5                           | `expected 1 to be 2`: a budget of 1,999 was accepted                                                                                                                                     |
+| `manifest.test.ts` › refuses an author made only of invisible characters                     | D-4                           | No problem for U+200B, U+2800, U+3164 and a no-break space with a word joiner                                                                                                            |
+| `manifest.test.ts` › refuses a manifest that holds no photo                                  | D-11                          | No problem for an empty manifest                                                                                                                                                         |
+| `manifest.test.ts` › refuses a line that names one label twice                               | D-12                          | No problem for Taco, Taco, Skewer                                                                                                                                                        |
+| `schema.test.ts` › refuses a NUL … and the C1 control characters…                            | D-3                           | Accepted, among others: `author` with `char(0)                                                                                                                                           |     | '<img src=x onerror=alert(1)>'`, with `char(0)`and 5,000 characters, with U+0085 and U+009B; the same on both links, the title, the caption, the tag,`image_id`and`large_sha256` behind a NUL, and a comment body |
+| `cost.test.ts` › keeps every photo … through the rebuild…                                    | D-1                           | Only the pinned cost failed: the sequence already kept every table identical; the count was unknown before it ran                                                                        |
+| `api.test.ts` › five 405 tests, two cursor tests                                             | A-8                           | The old sentences                                                                                                                                                                        |
+| `api.test.ts` › answers a conditional request with 304 from the database alone               | A-6                           | `"a,*,b"` answered 304                                                                                                                                                                   |
+
+The NUL test counted, on `8fb3674`, every update after an accepted one as accepted too, because the row no longer matched; it now counts an update only when it wrote a row.
+
+The document's rebuild for entry 27, run as written on the local runtime (8 photos, 3 comments; create the new table, copy, drop, rename, with `PRAGMA defer_foreign_keys = true`, in one batch):
+
+```text
+before {"image_sources":8,"images":8,"image_filters":10,"comments":3,"search_fts":8}
+the document's sequence committed: 5 statements
+after  {"image_sources":8,"images":0,"image_filters":0,"comments":0,"search_fts":0}
+counts all 0, skewer 0, noodle 0, dumpling 0, taco 0, banh-mi 0, hot-dog 0, pho 0, market 0
+```
+
+### What changed, finding by finding
+
+| Finding                                                           | Decision                                                                                                                                                                                                                                 | Commit               |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| SF1, A-1, D-6                                                     | Fixed: each picture is stored under `corpus/{id}/{sha256}.jpg`, the hash its row holds, and the Worker takes the key from the row. A changed picture is a new object; an old address answers the current picture with `public, no-cache` | `b797e66`            |
+| D-2, A-2                                                          | Fixed: after its rows, the seed lists the bucket and deletes every key no row in `images` names, of any origin                                                                                                                           | `b797e66`            |
+| D-13                                                              | Fixed by the sweep, which counts only keys it found; and the `STRICT` sentence corrected                                                                                                                                                 | `b797e66`, docs      |
+| D-5                                                               | Fixed: a budget under 2,000 is refused with the reason                                                                                                                                                                                   | `b797e66`            |
+| SF2                                                               | Fixed: the full-manifest tests have a limit of 600 s each; the global 120 s stays                                                                                                                                                        | `b797e66`            |
+| D-1                                                               | Fixed: the document gives a sequence that keeps everything; `seed/cost.test.ts` runs it on the full manifest with 1,000 comments                                                                                                         | `b797e66`, docs      |
+| D-3                                                               | Fixed in `0001`: one NUL check per table, the control class widened to U+009F                                                                                                                                                            | `1918a95`            |
+| D-4                                                               | Fixed: an author, caption or label name of invisible characters only is "empty"; bidirectional controls left to entry 6, which isolates the name                                                                                         | `248271a`, docs      |
+| D-11, D-12                                                        | Fixed: one line each                                                                                                                                                                                                                     | `248271a`            |
+| A-6                                                               | Fixed: `*` matches only as the whole header                                                                                                                                                                                              | `b797e66`            |
+| A-8                                                               | Fixed: "This API only answers GET and HEAD." and "This cursor belongs to another filter. Start again without a cursor."                                                                                                                  | `b797e66`            |
+| D1, S1, T6, T7, W3 of the review                                  | Tests added for rules that held; each is red under its bend (below)                                                                                                                                                                      | `1918a95`, `b797e66` |
+| D4 of the review                                                  | Equivalent; left                                                                                                                                                                                                                         | —                    |
+| Notes 2 to 7 and 10, A-3, A-4, A-5, A-7, A-9, D-7, D-8, D-9, D-10 | Words in `docs/data-model.md` and `docs/plan.md`                                                                                                                                                                                         | docs                 |
+| A-10                                                              | Left as it is                                                                                                                                                                                                                            | —                    |
+
+The sweep also found a cost of its own on the real data: the bucket listing comes through Wrangler's local proxy as proxies, so reading each object's key and metadata while searching 7,700 of them for each photo's thumbnail kept a second run waiting; that run was stopped by its own pid after 28 minutes. `79f808a` copies the listing into plain values and finds a kept thumbnail by photo and recipe in one map.
+
+**Bends of rules that held, and of the new sweep.** Each was planted alone and its test file run:
+
+| Bend | What it breaks                                      | File                         | Test that failed                                                                                     | First error                                                                                                |
+| ---- | --------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| B-D1 | the seed skips an update of `image_sources` alone   | `seed/store.ts`              | writes a credit correction that changes only the author and the profile link                         | Error: D1_ERROR: No SQL statements detected.                                                               |
+| B-S1 | any licence name beside the CC BY deed              | `migrations/0001_photos.sql` | refuses another licence's name beside the CC BY deed                                                 | AssertionError: promise resolved "{ success: true, meta: { …(11) }, …(1) }" instead of rejecting           |
+| B-T6 | the comment insert trigger indexes removed comments | `migrations/0001_photos.sql` | keeps a comment written as removed, and a deleted one, out of keyword search                         | AssertionError: expected 1 to be +0 // Object.is equality                                                  |
+| B-T7 | the comment delete trigger does nothing             | `migrations/0001_photos.sql` | keeps a comment written as removed, and a deleted one, out of keyword search                         | AssertionError: expected 1 to be +0 // Object.is equality                                                  |
+| B-W3 | `next` on an exactly full last page                 | `worker/gallery.ts`          | gives no cursor to an empty page when the gallery is a whole number of pages                         | AssertionError: expected [ 5, 5, +0 ] to deeply equal [ 5, 5 ]                                             |
+| B-SW | the sweep keeps only the manifest's photos          | `seed/store.ts`              | leaves the picture of a photo another origin stored, since its row names it                          | AssertionError: expected [ …(16) ] to include 'corpus/0123456789abcdef/5f6b1da8c2182…'                     |
+| B-RB | the rebuild does not insert the images again        | `seed/fixtures.ts`           | keeps every photo, comment, filter row and search row through the rebuild a wider origin check needs | Error: D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_FOREIGNKEY) |
+
+### The real seed again
+
+From nothing, on the real pictures, with the final code, then again, then from nothing stopped by `timeout` after 420 s, then run again. "State" is a script's read of the local D1 and R2 afterwards: row counts and a hash of each table's rows, the bucket's keys, and how many keys the rows name that are missing and how many objects no row names.
+
+```text
+== A from nothing 12:47:22 load 23.17
+Photos: 3,850 added, 0 changed, 0 unchanged, 0 removed.
+Pictures: 7,700 written, 0 kept, 0 removed; 78 bucket listings.
+D1: 26,738 rows written in 77 batches, 221,089 rows read; at most 8 rows written per photo in a batch.
+Took 1,348 s.
+A state: images 3850 fab4d7777f9cae49, image_sources 3850 565d5a74bf2d9b7b, image_filters 1819 064b4c1dfc6bc1b2,
+         search_fts 3850 ab6adfadc33e3421, gallery_filters f95acc5ac54d1270, objects 7700 90b35da611b099ef,
+         rowKeysMissing 0, objectsNoRowNames 0
+== B again 13:11:40 load 13.57
+Photos: 0 added, 0 changed, 3,850 unchanged, 0 removed.
+Pictures: 0 written, 7,700 kept, 0 removed; 154 bucket listings.
+D1: 0 rows written in 0 batches, 11,550 rows read; at most 0 rows written per photo in a batch.
+Took 349 s.
+B state: identical to A
+== C from nothing, stopped after 420 s 13:19:16 load 14.20
+C exit 124
+C state: images 1500, image_filters 827, search_fts 1500, objects 3019, rowKeysMissing 0, objectsNoRowNames 19
+== D run again 13:27:48 load 13.21
+Photos: 2,350 added, 0 changed, 1,500 unchanged, 0 removed.
+Pictures: 4,681 written, 3,019 kept, 0 removed; 108 bucket listings.
+D1: 16,084 rows written in 47 batches, 132,988 rows read; at most 8 rows written per photo in a batch.
+Took 1,451 s.
+D state: identical to A
+```
+
+Counts after A, B and D: All 3,850, Skewer 148, Noodle 800, Dumpling 170, Taco 221, Bánh mì 150, Hot dog 147, Pho 96, Market 87. At C's stop, no row lacked a picture; the 19 objects no row named were pictures of the batch in flight, which D kept rather than wrote again (4,700 − 19 = 4,681). The rows and pictures agree with `docs/data-model.md`; the times depend on the load.
+
+### Gates
+
+The whole local sequence ran again in a clean install on the head that carries this log (`npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run evals`, then `npm test` three times in a row), with CI's four jobs; each step's end is in the pull request's description, which is edited after the runs so that the head does not change under them.
