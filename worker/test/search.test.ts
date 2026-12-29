@@ -8,7 +8,7 @@ import {
   type ManifestFields,
 } from "../../seed/fixtures.ts";
 import { seed } from "../../seed/store.ts";
-import { searchLimits, searchTable } from "../keyword.ts";
+import { searchLimits, searchTable, searchWords } from "../keyword.ts";
 
 let worker: Awaited<ReturnType<typeof startWorker>>;
 let fixture: Awaited<ReturnType<typeof fixtureData>>;
@@ -77,6 +77,32 @@ describe("the table the harness copies", () => {
     expect(readFileSync("migrations/0001_photos.sql", "utf8")).toContain(
       searchTable,
     );
+  });
+});
+
+describe("searchWords", () => {
+  it("leaves out plain English words and single letters, and searches a word its marks tell from them", () => {
+    expect(searchWords("so be to an do can c")).toMatchObject({
+      words: [],
+      ignored: ["so", "be", "to", "an", "do", "can", "c"],
+    });
+    expect(searchWords("Sò bê tô ăn dò cần ô")).toMatchObject({
+      words: ["sò", "bê", "tô", "ăn", "dò", "cần", "ô"],
+      ignored: [],
+    });
+    expect(searchWords("to tô")).toMatchObject({
+      words: ["tô"],
+      ignored: ["to"],
+    });
+    expect(searchWords("C++").ignored).toEqual(["c"]);
+  });
+
+  it("searches a word typed twice once, whatever its case and marks", () => {
+    expect(searchWords("Pho phở PHO taco the the")).toEqual({
+      words: ["pho", "taco"],
+      ignored: ["the"],
+      any: '"pho" OR "taco"',
+    });
   });
 });
 
@@ -238,10 +264,15 @@ describe("GET /api/search", () => {
 
   it("refuses a cursor from another search, and one past the end of this one", async () => {
     const first = await search("grill", "&limit=3");
+    expect((await search("food")).body.total).toBeGreaterThan(3);
     const other = await worker.server.fetch(
-      `/api/search?q=tacos&cursor=${first.body.next}`,
+      `/api/search?q=food&cursor=${first.body.next}`,
     );
     expect(other.status).toBe(400);
+    expect(await other.json()).toEqual({
+      error:
+        "This cursor was not given for this search. Start again from the first page, without a cursor.",
+    });
     const past = btoa(`9000:${atob(String(first.body.next)).split(":")[1]}`)
       .replaceAll("+", "-")
       .replaceAll("/", "_")

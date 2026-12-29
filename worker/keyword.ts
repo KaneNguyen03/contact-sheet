@@ -12,7 +12,7 @@ export const searchLimits = { characters: 200, words: 10 } as const;
 /** How much a word found in each column counts, in the order `bm25()` takes them. */
 export const columnWeights = { title: 0.5, caption: 1, comments: 1 } as const;
 
-const commonWords = new Set(
+const everydayWords = new Set(
   `a about after again against all also am an and any are as at be because
   been before being between both but by can could did do does doing down
   during each few for from further had has have having he her here hers him
@@ -40,34 +40,26 @@ export interface SearchWords {
 /**
  * Turns any text into words to search, never into syntax. A word is a run of
  * letters, marks and digits, as the table's tokenizer reads it; everything
- * else (quotes, `*`, `-`, `:`, brackets, emoji) only separates words. Common
- * English words and single Latin letters are left out, a word typed twice
- * counts once, and only the first `searchLimits.words` words are searched.
- * Each word is quoted, so `NEAR`, `AND`, `OR` and `NOT` are words too.
+ * else (quotes, `*`, `-`, `:`, brackets, emoji) only separates words. Everyday
+ * English words and single letters from a to z are left out as typed, so "to"
+ * is left out and "tô" searched. A word typed twice, whatever its marks, is
+ * searched once, and only the first `searchLimits.words` words are. Each word
+ * is quoted, so `NEAR`, `AND`, `OR` and `NOT` are words too.
  */
 export function searchWords(text: string): SearchWords {
-  const words: string[] = [];
-  const ignored: string[] = [];
-  const seen = new Set<string>();
+  const words = new Map<string, string>();
+  const ignored = new Set<string>();
   for (const word of text.normalize("NFC").toLowerCase().match(wordPattern) ??
     []) {
-    const key = folded(word);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (
-      commonWords.has(key) ||
-      /^[a-z]$/.test(key) ||
-      words.length === searchLimits.words
-    ) {
-      ignored.push(word);
-    } else {
-      words.push(word);
-    }
+    if (everydayWords.has(word) || /^[a-z]$/.test(word)) ignored.add(word);
+    else if (words.has(folded(word))) continue;
+    else if (words.size === searchLimits.words) ignored.add(word);
+    else words.set(folded(word), word);
   }
   return {
-    words,
-    ignored,
-    any: words.map((word) => `"${word}"`).join(" OR "),
+    words: [...words.values()],
+    ignored: [...ignored],
+    any: [...words.values()].map((word) => `"${word}"`).join(" OR "),
   };
 }
 
