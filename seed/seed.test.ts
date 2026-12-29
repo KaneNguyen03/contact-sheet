@@ -511,6 +511,35 @@ describe("seed", () => {
     expect(shown).toEqual([0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 6, 6, 6, 6]);
   });
 
+  it("tags each photo by the classes of tagsAmong when it is given, not by the photos it stores", async () => {
+    const stored = [entries[1], entries[3]].filter(
+      (entry) => entry !== undefined,
+    );
+    const among = tagsOf(entries.map((entry) => entry.photo));
+    const alone = tagsOf(stored.map((entry) => entry.photo));
+    expect(
+      stored.filter(
+        (entry) => among.get(entry.photo.id) !== alone.get(entry.photo.id),
+      ),
+    ).toHaveLength(1);
+    await seed(worker.env, stored, {
+      budget: 100_000,
+      tagsAmong: entries.map((entry) => entry.photo),
+    });
+    expect(
+      await all<{ id: string; tag: string }>(
+        "SELECT id, tag FROM images ORDER BY id",
+      ),
+    ).toEqual(
+      stored
+        .map((entry) => ({
+          id: entry.photo.id,
+          tag: among.get(entry.photo.id),
+        }))
+        .sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
+  });
+
   it("writes fewer rows per photo than the bound its budget check assumes", async () => {
     const report = await seed(worker.env, entries, {
       budget: 100_000,

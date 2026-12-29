@@ -631,6 +631,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-block-size: 1.5rem;
   color: var(--color-ink);
 }
 
@@ -839,6 +840,9 @@ input {
 }
 
 .footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
   color: var(--color-ink);
 }
 

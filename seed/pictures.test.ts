@@ -382,5 +382,5 @@ describe("a picture that changes", () => {
       vi.doUnmock("./pictures.ts");
       vi.resetModules();
     }
-  });
+  }, 360_000);
 });

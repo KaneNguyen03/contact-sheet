@@ -189,6 +189,7 @@ A cursor is the base64url of `{filter}:{photo id}`. The server keeps no record o
 - **Derived rows are kept true by the triggers, never checked.** By plain SQL the schema accepts an `image_filters` row for a photo without the label, a chip count set by hand, a deleted search row and a comment of line breaks only; entries 11, 26 and 28 name what they must check.
 - **No rate limit yet:** a thousand requests for pictures that do not exist cost a thousand Worker requests and no row read and no R2 operation; 100,000 of them would use the day's Worker requests. Rate limits come in entry 26.
 - **Comments shown:** at most 100 per photo until entry 26 pages them.
+- **One slow seed test.** "remakes every thumbnail when the recipe changes, and no address is false meanwhile" (`seed/pictures.test.ts`) reads every picture of 8 photos three ways after each batch and each upload, 48 requests through the local proxy each time: about a minute in CI, 132.9 seconds at a load of 29 in the review of entry 7. It has its own limit of 6 minutes instead of the suite's 2; a runner slower than that needs it to read a sample.
 
 ## What entry 4 may overturn
 

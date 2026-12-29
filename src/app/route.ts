@@ -56,9 +56,11 @@ export const keepPlace = (place: Place) =>
   window.history.replaceState({ ...placeHere(), ...place }, "");
 
 /**
- * Keeps the scroll in the history entry once scrolling has stopped and when
- * the page is hidden or left, so a reload, a tab opened again and a page a
- * phone threw away all come back to it.
+ * Keeps the scroll in the history entry once scrolling has stopped for
+ * `settle` milliseconds, and again when the page is hidden or left. A reload
+ * comes back to the place written once scrolling stopped: Chrome does not keep
+ * a write made on `pagehide` during a reload, so a reload within `settle` of
+ * the last scroll returns to the place before it.
  */
 export function keepScroll(settle = 200) {
   let timer: ReturnType<typeof setTimeout> | undefined;

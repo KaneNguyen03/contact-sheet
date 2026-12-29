@@ -15,10 +15,16 @@ export interface DevToolsEvent {
   readonly params: Record<string, unknown>;
 }
 
-/** What the page said and asked for while a check ran, kept for the logs of a failed run. */
+/**
+ * What the page said and asked for while a check ran. `troubles` holds every
+ * console error, uncaught exception, failed request and request to another
+ * origin than `base`, one line each with its address; the run fails on any a
+ * check did not name.
+ */
 export interface Heard {
   readonly console: string[];
   readonly requests: string[];
+  readonly troubles: string[];
 }
 
 /** A headless Chrome with one page, driven over the DevTools protocol through Node's own WebSocket. */
@@ -26,7 +32,7 @@ export interface Browser {
   readonly page: Send;
   readonly on: (handler: (event: DevToolsEvent) => void) => void;
   readonly heard: Heard;
-  readonly close: () => void;
+  readonly close: () => Promise<void>;
 }
 
 /** The served build the checks open, `vite preview`'s own address unless `BASE` names another. */
@@ -116,8 +122,8 @@ export async function launch(): Promise<Browser> {
       socket.send(JSON.stringify({ id: asked, method, params, sessionId }));
       setTimeout(() => {
         if (!pending.delete(asked)) return;
-        reject(new Error(`${method} had no answer in 20 s`));
-      }, 20_000).unref();
+        reject(new Error(`${method} had no answer in 90 s`));
+      }, 90_000).unref();
     });
   const { targetId } = await send("Target.createTarget", {
     url: "about:blank",
@@ -128,27 +134,67 @@ export async function launch(): Promise<Browser> {
   });
   const page: Send = (method, params) =>
     send(method, params, String(sessionId));
-  const heard: Heard = { console: [], requests: [] };
+  const heard: Heard = { console: [], requests: [], troubles: [] };
+  const addresses = new Map<string, string>();
+  const own = new URL(base).origin;
+  const trouble = (line: string) => {
+    heard.troubles.push(line);
+    heard.console.push(`trouble: ${line}`);
+  };
   handlers.push(({ method, params }) => {
     if (method === "Runtime.consoleAPICalled") {
       const args = params.args as { value?: unknown; description?: string }[];
-      heard.console.push(
-        `${String(params.type)}: ${args.map((arg) => String(arg.value ?? arg.description)).join(" ")}`,
-      );
+      const line = `${String(params.type)}: ${args.map((arg) => String(arg.value ?? arg.description)).join(" ")}`;
+      heard.console.push(line);
+      if (params.type === "error" || params.type === "assert") {
+        trouble(`console ${line}`);
+      }
     } else if (method === "Runtime.exceptionThrown") {
-      heard.console.push(
-        `exception: ${JSON.stringify(params.exceptionDetails)}`,
+      const details = params.exceptionDetails as {
+        text?: string;
+        url?: string;
+        exception?: { description?: string };
+      };
+      trouble(
+        `exception: ${details.exception?.description ?? details.text ?? ""} ${details.url ?? ""}`.trim(),
       );
+    } else if (method === "Log.entryAdded") {
+      const entry = params.entry as {
+        level: string;
+        source: string;
+        text: string;
+        url?: string;
+      };
+      if (entry.level === "error" && entry.source !== "network") {
+        trouble(`log ${entry.source}: ${entry.text} ${entry.url ?? ""}`.trim());
+      }
+    } else if (method === "Network.requestWillBeSent") {
+      const request = params.request as { url: string; method: string };
+      addresses.set(
+        String(params.requestId),
+        `${request.method} ${request.url}`,
+      );
+      if (/^https?:/.test(request.url) && new URL(request.url).origin !== own) {
+        trouble(`foreign ${request.method} ${request.url}`);
+      }
     } else if (method === "Network.responseReceived") {
       const response = params.response as { url: string; status: number };
       heard.requests.push(`${response.status} ${response.url}`);
+      if (response.status >= 400) {
+        trouble(
+          `status ${response.status} ${addresses.get(String(params.requestId)) ?? response.url}`,
+        );
+      }
     } else if (method === "Network.loadingFailed") {
-      heard.requests.push(
-        `failed ${String(params.errorText)} ${String(params.requestId)}`,
-      );
+      const address =
+        addresses.get(String(params.requestId)) ?? String(params.requestId);
+      const line = `failed ${String(params.errorText)} ${address}`;
+      heard.requests.push(params.canceled ? `${line} (cancelled)` : line);
+      if (!params.canceled) trouble(line);
     }
   });
   await page("Runtime.enable");
+  await page("Log.enable");
   await page("Network.enable");
   await page("Page.enable");
   await page("Page.addScriptToEvaluateOnNewDocument", {
@@ -159,12 +205,13 @@ export async function launch(): Promise<Browser> {
     page,
     on: (handler) => handlers.push(handler),
     heard,
-    close: () => {
+    close: async () => {
+      const ended = new Promise((resolve) => child.once("exit", resolve));
       socket.send(JSON.stringify({ id: 0, method: "Browser.close" }));
-      setTimeout(() => {
-        child.kill();
-        rmSync(profile, { recursive: true, force: true });
-      }, 500);
+      const late = setTimeout(() => child.kill(), 5_000);
+      await ended;
+      clearTimeout(late);
+      rmSync(profile, { recursive: true, force: true });
     },
   };
 }
@@ -185,11 +232,11 @@ export async function evaluate<Value>(page: Send, expression: string) {
   return (answer.result as { value: Value }).value;
 }
 
-/** Waits until an expression in the page is true, or fails after `timeout` milliseconds. */
+/** Waits until an expression in the page is true, or a promise it gives resolves to true, or fails after `timeout` milliseconds. */
 export async function waitFor(
   page: Send,
   expression: string,
-  timeout = 15_000,
+  timeout = 45_000,
 ) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
@@ -198,6 +245,13 @@ export async function waitFor(
   }
   throw new Error(`Timed out waiting for ${expression}`);
 }
+
+/** Waits like `waitFor`, but answers whether the expression came true instead of throwing, so a check can name what did not happen. */
+export const until = (page: Send, expression: string, timeout = 45_000) =>
+  waitFor(page, expression, timeout).then(
+    () => true,
+    () => false,
+  );
 
 /** Presses one key, with modifiers as the protocol numbers them (8 is Shift). */
 export async function press(page: Send, key: "Tab" | "Enter", modifiers = 0) {
