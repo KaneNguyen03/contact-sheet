@@ -127,13 +127,20 @@ async function behaviour({ page }: Browser) {
     Math.abs(backY - savedY) <= 2 && (await active(page)).startsWith(opened),
     `scroll ${savedY} -> ${backY}`,
   );
+  await evaluate(
+    page,
+    "document.querySelectorAll('.sheet [id^=frame-]')[40].scrollIntoView({ block: 'center' })",
+  );
+  await sleep(500);
+  const scrolledY = await evaluate<number>(page, "Math.round(scrollY)");
   await page("Page.reload", {});
   await waitFor(page, `${frames} === 90`, 60_000);
   await sleep(800);
   const reloadY = await evaluate<number>(page, "Math.round(scrollY)");
   note(
-    "a reload in the middle of the list returns to the place",
-    Math.abs(reloadY - savedY) <= 2,
+    "a reload in the middle of the list, with no photo opened since scrolling, returns to the place",
+    Math.abs(reloadY - scrolledY) <= 2,
+    `scroll ${scrolledY} -> ${reloadY}`,
   );
   await open(page, "/");
   await waitFor(page, "document.querySelectorAll('.filters a').length === 9");
