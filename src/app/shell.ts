@@ -1,5 +1,6 @@
 import type { Failure, Photo } from "./api";
 import type { GalleryState } from "./gallery";
+import type { ListingState } from "./listing";
 import type { Place, Route } from "./route";
 import { pageTitle, titleOf } from "./text";
 
@@ -19,6 +20,10 @@ export function galleryTitle(state: GalleryState, filter: string) {
   return pageTitle(filter === "all" || !name ? "" : name);
 }
 
+/** A search's page title: the words searched, in quotes. */
+export const searchTitle = (query: string) =>
+  pageTitle(query ? `“${query}”` : "Search");
+
 /** The photo page's title while it loads, once shown, and when it failed. */
 export function photoTitle(state: PhotoState) {
   if (state.status === "loading") return pageTitle("Photo");
@@ -28,8 +33,8 @@ export function photoTitle(state: PhotoState) {
   );
 }
 
-/** Where the gallery lands once its frames are back: the scroll its entry kept, and focus on the frame opened from it, else on the heading after a change of page. */
-export function galleryLanding(place: Place, arrived: boolean) {
+/** Where a listing lands once its frames are back: the scroll its entry kept, and focus on the frame opened from it, else on the heading after a change of page. */
+export function landingOf(place: Place, arrived: boolean) {
   return {
     scrollY: place.scrollY,
     frame: place.opened ? `frame-${place.opened}` : null,
@@ -72,12 +77,12 @@ export function linkAction(
   };
 }
 
-/** The pages a gallery entry keeps: never fewer than it held, so a page that failed while the list came back is asked for again; after a restart, what is shown. */
-export const pagesToKeep = (state: GalleryState, held: number | undefined) =>
+/** The pages a listing's entry keeps: never fewer than it held, so a page that failed while the list came back is asked for again; after a restart, what is shown. */
+export const pagesToKeep = (state: ListingState, held: number | undefined) =>
   state.restarted ? state.pages : Math.max(state.pages, held ?? 1);
 
 /** Where focus goes once "Show frames" or its "Try again" has an answer: the first new frame, the first frame after a restart, or the button that tries again. */
-export function focusAfterMore(state: GalleryState, shownBefore: number) {
+export function focusAfterMore(state: ListingState, shownBefore: number) {
   if (state.more === "loading") return null;
   if (state.more === "failed") return "more-retry";
   const first = state.photos[state.restarted ? 0 : shownBefore];

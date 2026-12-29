@@ -33,6 +33,15 @@ export function describe(caption: string) {
 export const frameNumber = (index: number) =>
   String(index + 1).padStart(3, "0");
 
+/** The most characters a search holds; the API refuses more, and `text.test.ts` holds this to its limit. */
+export const longestSearch = 200;
+
+const undivided =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** Whether a word is of a writing the search does not divide into words, where a longer run can hold it unfound. */
+export const isUndivided = (word: string) => undivided.test(word);
+
 export const count = (value: number) => value.toLocaleString("en-US");
 
 /** A photo's heading and page title: its title on the credit line, or "Untitled photo". */

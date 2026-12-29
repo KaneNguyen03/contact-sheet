@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { galleryHref, photoHref, routeOf } from "./route";
+import { searchLimits } from "../../worker/keyword.ts";
+import { galleryHref, photoHref, routeOf, searchHref } from "./route";
 import {
   creditText,
   describe as describePhoto,
   frameNumber,
+  longestSearch,
   pageTitle,
 } from "./text";
 
@@ -36,6 +38,27 @@ describe("routeOf", () => {
     expect(galleryHref("all")).toBe("/");
     expect(galleryHref("banh-mi")).toBe("/?filter=banh-mi");
     expect(photoHref("e0e5c230fce75698")).toBe("/photo/e0e5c230fce75698");
+  });
+
+  it("reads a search and its words, trimmed, and writes them back as the form would", () => {
+    expect(routeOf("/search", "?q=grilled+skewers%20")).toEqual({
+      page: "search",
+      query: "grilled skewers",
+    });
+    expect(routeOf("/search", "")).toEqual({ page: "search", query: "" });
+    expect(routeOf("/search/", "")).toEqual({ page: "missing" });
+    const words = 'phở "bò" & #1 + 50% ?';
+    const url = new URL(searchHref(words), "http://localhost");
+    expect(routeOf(url.pathname, url.search)).toEqual({
+      page: "search",
+      query: words,
+    });
+  });
+});
+
+describe("longestSearch", () => {
+  it("is the length the API takes", () => {
+    expect(longestSearch).toBe(searchLimits.characters);
   });
 });
 

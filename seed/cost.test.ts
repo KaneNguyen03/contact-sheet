@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rebuildImageSources, startWorker } from "./fixtures.ts";
+import { keywordSearch } from "../evals/harness/keyword.ts";
+import { evalSeed, loadGolden } from "../evals/harness/harness.ts";
+import {
+  rebuildImageSources,
+  rowsReadByRoute,
+  searchDrift,
+  startWorker,
+} from "./fixtures.ts";
 import { readHeldOut, readManifest, seedable } from "./manifest.ts";
 import {
   seed,
@@ -85,6 +92,62 @@ describe("a full seed of the committed manifest", () => {
       batches: 0,
     });
     expect(second.rowsRead).toBe(11_550);
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
+  }, 600_000);
+
+  it("answers every text query of the golden set with the photos the eval harness ranks, in its order", async () => {
+    const golden = await loadGolden(process.cwd());
+    const harness = keywordSearch(golden.corpus, evalSeed);
+    const texts = [
+      ...new Set(
+        golden.queries.flatMap((query) =>
+          query.text !== undefined && query.queryImageId === undefined
+            ? [query.text]
+            : [],
+        ),
+      ),
+    ];
+    worker.server.clearLogs();
+    const differing: string[] = [];
+    const totals: number[] = [];
+    for (const text of texts) {
+      const response = await worker.server.fetch(
+        `/api/search?q=${encodeURIComponent(text)}&limit=10`,
+      );
+      const body = (await response.json()) as {
+        total: number;
+        photos: { id: string }[];
+      };
+      totals.push(body.total);
+      const expected = (await harness.search({ text })).map(
+        (photo) => photo.imageId,
+      );
+      if (
+        JSON.stringify(body.photos.map((photo) => photo.id)) !==
+        JSON.stringify(expected)
+      ) {
+        differing.push(text);
+      }
+      if (body.photos.some((photo) => golden.heldOut.has(photo.id))) {
+        differing.push(`${text} (a held-out photo)`);
+      }
+    }
+    expect(texts.length).toBeGreaterThan(590);
+    expect(differing).toEqual([]);
+    const reads = rowsReadByRoute(worker.server.getLogs()).search ?? [];
+    expect(reads).toEqual(totals.map((total) => (total ? 4 * total : 1)));
+    const sorted = [...reads].sort((a, b) => a - b);
+    expect({
+      searches: sorted.length,
+      median: sorted[Math.floor(sorted.length / 2)],
+      ninetiethPercentile: sorted[Math.floor(sorted.length * 0.9)],
+      most: sorted.at(-1),
+    }).toEqual({
+      searches: 600,
+      median: 540,
+      ninetiethPercentile: 6952,
+      most: 12016,
+    });
   }, 600_000);
 
   it("keeps every photo, comment, filter row and search row through the rebuild a wider origin check needs", async () => {
@@ -137,5 +200,6 @@ describe("a full seed of the committed manifest", () => {
     expect(table.results[0]?.sql).toContain(
       "CHECK (origin IN ('open-images-v7', 'upload'))",
     );
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   }, 600_000);
 });

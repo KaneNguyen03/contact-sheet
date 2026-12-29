@@ -11,6 +11,7 @@ import {
   press,
   screenshot,
   sleep,
+  until,
   waitFor,
   type Browser,
   type Send,
@@ -33,6 +34,13 @@ interface GalleryPage {
   readonly next: string | null;
 }
 
+interface Found {
+  readonly words: readonly string[];
+  readonly total: number;
+  readonly photos: readonly Frame[];
+  readonly next: string | null;
+}
+
 interface Photo {
   readonly attribution: {
     readonly landingUrl: string;
@@ -45,6 +53,7 @@ type Check = (name: string, ok: boolean, detail?: string) => Promise<void>;
 
 interface Session extends Browser {
   readonly check: Check;
+  readonly provokes: (check: string, trouble: RegExp) => void;
 }
 
 const results: boolean[] = [];
@@ -56,25 +65,73 @@ const pictures = join(import.meta.dirname, "pictures");
 const api = async <Body>(path: string) =>
   (await (await fetch(base + path)).json()) as Body;
 
+const browserSeed = { photos: 27, firstPage: 18 } as const;
+
 const first = await api<GalleryPage>("/api/photos");
 const total = first.filters.find((filter) => filter.slug === "all")?.count ?? 0;
-const shown = Math.min(18, total);
-const two = first.next ? Math.min(36, total) : shown;
+const second = first.next
+  ? await api<GalleryPage>(`/api/photos?cursor=${first.next}`)
+  : undefined;
+const shown = browserSeed.firstPage;
+const two = browserSeed.photos;
 const [filterA, filterB] = first.filters.filter(
   (filter) => filter.slug !== "all" && filter.count > 0,
 );
+const emptyFilter = first.filters.find((filter) => filter.count === 0) ?? {
+  slug: "",
+  name: "",
+  count: -1,
+};
 const square = first.photos[0]?.id ?? "";
 const tall =
   first.photos.find((frame) => frame.thumb.height > frame.thumb.width)?.id ??
   square;
-if (!filterA || !filterB || !square) {
-  throw new Error("The served gallery needs two filters with photos.");
+if (
+  total !== browserSeed.photos ||
+  first.photos.length !== browserSeed.firstPage ||
+  !first.next ||
+  second?.photos.length !== browserSeed.photos - browserSeed.firstPage ||
+  second.next !== null ||
+  !filterA ||
+  !filterB ||
+  emptyFilter.count !== 0 ||
+  !square
+) {
+  throw new Error(
+    `The served gallery is not the browser seed: it needs ${browserSeed.photos} photos in two pages of ${browserSeed.firstPage} and ${browserSeed.photos - browserSeed.firstPage}, two filters with photos and one without. It has ${total} photos, ${first.photos.length} on the first page, ${first.next ? `${second?.photos.length ?? 0} on the second` : "no second page"}.`,
+  );
 }
 
-async function session(group: string, run: (s: Session) => Promise<void>) {
+const searched = (words: string, cursor = "") =>
+  api<Found>(
+    `/api/search?${new URLSearchParams({ q: words, ...(cursor ? { cursor } : {}) })}`,
+  );
+const wide = "food in the background";
+const narrow = "kabobs";
+const lost = "snowboard";
+const wideFound = await searched(wide);
+const narrowFound = await searched(narrow);
+if (
+  !wideFound.next ||
+  narrowFound.total < 2 ||
+  narrowFound.next ||
+  (await searched(lost)).total !== 0
+) {
+  throw new Error(
+    `The browser seed must give "${wide}" two pages, "${narrow}" two or more photos on one page and "${lost}" none; it gives ${wideFound.total}, ${narrowFound.total} and ${(await searched(lost)).total}.`,
+  );
+}
+
+async function session(
+  group: string,
+  planned: number,
+  run: (s: Session) => Promise<void>,
+) {
   const browser = await launch();
   let failures = 0;
-  const check: Check = async (name, ok, detail = "") => {
+  let ran = 0;
+  const provoked: { check: string; trouble: RegExp }[] = [];
+  const report: Check = async (name, ok, detail = "") => {
     results.push(ok);
     console.log(
       `${ok ? "PASS" : "FAIL"} ${group}: ${name}${detail ? ` :: ${detail}` : ""}`,
@@ -84,16 +141,45 @@ async function session(group: string, run: (s: Session) => Promise<void>) {
     const picture = await screenshot(browser.page).catch(() => undefined);
     if (picture) keep(`logs/${group}/${failures}-failure.png`, picture);
   };
+  const check: Check = (name, ok, detail) => {
+    ran += 1;
+    return report(name, ok, detail);
+  };
+  const provokes = (name: string, trouble: RegExp) => {
+    provoked.push({ check: name, trouble });
+  };
   try {
-    await run({ ...browser, check });
+    await run({ ...browser, check, provokes });
   } catch (error) {
-    await check("ran to its end", false, String(error).slice(0, 400));
+    await report("ran to its end", false, String(error).slice(0, 400));
   } finally {
+    await report(
+      `ran all ${planned} of its checks`,
+      ran === planned,
+      `${ran} ran`,
+    );
+    const unnamed: string[] = [];
+    for (const line of browser.heard.troubles) {
+      const named = provoked.find((each) => each.trouble.test(line));
+      if (named)
+        console.log(
+          `READ ${group}: "${named.check}" provoked ${line.slice(0, 200)}`,
+        );
+      else unnamed.push(line);
+    }
+    await report(
+      "no console error, exception, failed request or request to another origin that no check provoked",
+      unnamed.length === 0,
+      unnamed
+        .slice(0, 4)
+        .map((line) => line.slice(0, 200))
+        .join(" | "),
+    );
     if (failures) {
       keep(`logs/${group}/console.txt`, browser.heard.console.join("\n"));
       keep(`logs/${group}/requests.txt`, browser.heard.requests.join("\n"));
     }
-    browser.close();
+    await browser.close();
   }
 }
 
@@ -121,7 +207,7 @@ const open = async (page: Send, path: string) => {
 const settled = (page: Send) =>
   waitFor(
     page,
-    "document.fonts.status === 'loaded' && [...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight && i.loading !== 'lazy').every((i) => i.complete)",
+    "document.fonts.status === 'loaded' && Promise.all([...document.images].filter((i) => { const r = i.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && r.width > 0; }).map((i) => i.decode().then(() => i.complete && i.naturalWidth > 0, () => false))).then((decoded) => decoded.every(Boolean) && new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))",
   );
 
 const active = (page: Send) =>
@@ -157,6 +243,26 @@ const firstIds = async (filter: string) =>
 
 const chip = (filter: Filter) =>
   `[...document.querySelectorAll('.filters a')].find((a) => a.textContent.startsWith(${JSON.stringify(filter.name)}))`;
+
+const box = "document.querySelector('.composer input')";
+const resultsSay = (page: Send) =>
+  evaluate<string>(
+    page,
+    "document.querySelector('.results [role=status]')?.textContent",
+  );
+const type = async (page: Send, words: string) => {
+  await evaluate(page, `(${box}.focus(), ${box}.select())`);
+  await page("Input.insertText", { text: words });
+};
+const foundIds = (page: Send) =>
+  evaluate<string[]>(
+    page,
+    "[...document.querySelectorAll('.results .sheet [id^=frame-]')].map((frame) => frame.id.slice(6))",
+  );
+const address = (words: string) =>
+  `/search?${new URLSearchParams({ q: words })}`;
+const showsResults = (words: string, count: number) =>
+  `location.pathname + location.search === ${JSON.stringify(address(words))} && document.querySelectorAll('.results .sheet [id^=frame-]').length === ${count}`;
 
 const scrollY = (page: Send) => evaluate<number>(page, "Math.round(scrollY)");
 
@@ -218,22 +324,30 @@ async function mouse(session: Session, width: number) {
     (await evaluate(page, live)) ===
       `${shown} of ${count(total)} frames shown.`,
   );
-  if (first.next) {
-    await evaluate(page, "document.querySelector('.more button').click()");
-    await waitFor(page, `${frames} === ${two}`);
-    const listed = await ids(page);
-    await check(
-      "the next page adds new frames, none twice",
-      new Set(listed).size === two,
-    );
-    await check(
-      "the live region says the next page once",
-      (await evaluate(page, live)) ===
-        `${two} of ${count(total)} frames shown.`,
-    );
-  }
+  await evaluate(page, "document.querySelector('.more button').click()");
+  await waitFor(page, `${frames} === ${two}`);
+  const listed = await ids(page);
+  await check(
+    "the next page adds new frames, none twice",
+    new Set(listed).size === two,
+  );
+  await check(
+    "the live region says the next page once",
+    (await evaluate(page, live)) === `${two} of ${count(total)} frames shown.`,
+  );
+  await check(
+    "the end of the list says every frame is shown, and offers no more",
+    (await evaluate(
+      page,
+      "document.querySelector('.end-note')?.textContent",
+    )) === `All ${two} frames are shown.` &&
+      (await evaluate<boolean>(page, "!document.querySelector('.more')")),
+  );
   await scrollToFrame(page, two - 2);
-  await sleep(300);
+  await waitFor(
+    page,
+    "new Promise((done) => { const y = scrollY; setTimeout(() => done(scrollY === y), 300); })",
+  );
   const savedY = await scrollY(page);
   const opened = (await ids(page))[two - 2] ?? "";
   await evaluate(page, `document.getElementById('frame-${opened}').click()`);
@@ -267,20 +381,24 @@ async function mouse(session: Session, width: number) {
   );
   await evaluate(page, "history.back()");
   await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
-  await sleep(300);
-  const backY = await scrollY(page);
+  const back = await until(
+    page,
+    `Math.abs(scrollY - ${savedY}) <= 2 && document.activeElement?.id === 'frame-${opened}'`,
+  );
   await check(
     "back returns to the same place, focus on the frame opened",
-    Math.abs(backY - savedY) <= 2 &&
-      (await active(page)).startsWith(`frame-${opened}`),
-    `scroll ${savedY} -> ${backY}`,
+    back,
+    `scroll ${savedY} -> ${await scrollY(page)}, focus ${await active(page)}`,
   );
   await evaluate(page, "history.forward()");
   await waitFor(page, "!!document.querySelector('.photo-title')");
-  await sleep(300);
   await check(
     "forward opens the photo at its top",
-    (await scrollY(page)) === 0,
+    await until(
+      page,
+      "scrollY === 0 && document.activeElement?.tagName === 'H1'",
+    ),
+    `scroll ${await scrollY(page)}`,
   );
   await evaluate(page, "history.back()");
   await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
@@ -315,7 +433,7 @@ async function mouse(session: Session, width: number) {
     page,
     `location.search === '?filter=${filterB.slug}' && ${frames} === ${Math.min(18, filterB.count)}`,
   );
-  await sleep(500);
+  await sleep(1_000);
   await check(
     "quick filter changes end on the last",
     JSON.stringify(await ids(page)) ===
@@ -331,13 +449,30 @@ async function mouse(session: Session, width: number) {
     JSON.stringify(await ids(page)) ===
       JSON.stringify(await firstIds(filterA.slug)),
   );
+  await open(page, `/?filter=${emptyFilter.slug}`);
+  await waitFor(page, "!!document.querySelector('.state-panel')");
+  await check(
+    "a filter no photo carries says so, and offers the whole collection",
+    (await evaluate(page, live)) === "No frames carry this label yet." &&
+      (await evaluate(
+        page,
+        "document.querySelector('.state-panel .panel-title')?.textContent",
+      )) === "No frames carry this label yet." &&
+      (await evaluate<number>(page, frames)) === 0 &&
+      (await evaluate(
+        page,
+        "document.querySelector('.state-panel a')?.getAttribute('href')",
+      )) === "/",
+  );
   await open(page, `/photo/${square}`);
   await waitFor(page, "!!document.querySelector('.photo-title')");
   await evaluate(page, "document.querySelector('.crumbs a').click()");
   await waitFor(page, `location.pathname === '/' && ${frames} === ${shown}`);
   await check(
-    "a shared photo address opens, and its back link opens the collection",
-    (await evaluate(page, "document.title")) === "Contact Sheet",
+    "a shared photo address opens, and its back link opens the collection at its first frames",
+    (await evaluate(page, "document.title")) === "Contact Sheet" &&
+      (await evaluate(page, "location.search")) === "" &&
+      JSON.stringify(await ids(page)) === JSON.stringify(await firstIds("all")),
   );
   await open(page, "/nothing-here");
   await waitFor(page, "!!document.querySelector('h1')");
@@ -346,6 +481,10 @@ async function mouse(session: Session, width: number) {
     (await evaluate(page, "document.title")) === "Not found · Contact Sheet" &&
       (await evaluate(page, "document.querySelector('h1').textContent")) ===
         "Nothing is at this address.",
+  );
+  session.provokes(
+    "a photo that is not there says so",
+    /^status 404 GET \S+\/api\/photos\/ffffffffffffffff$/,
   );
   await open(page, "/photo/ffffffffffffffff");
   await waitFor(
@@ -396,10 +535,10 @@ async function keyboard({ page, check }: Session, width: number) {
     skip,
   );
   await press(page, "Enter");
-  await sleep(100);
   await check(
     "the skip link moves focus to main",
-    (await active(page)).startsWith("main"),
+    await until(page, "document.activeElement?.id === 'main'"),
+    await active(page),
   );
   await tabUntil(page, filterA.name, 40);
   await press(page, "Enter");
@@ -411,17 +550,18 @@ async function keyboard({ page, check }: Session, width: number) {
   await check(
     "Enter on a chip keeps focus on it",
     (await active(page)).includes(filterA.name),
+    await active(page),
   );
   await tabUntil(page, "frame-", 40);
   const frame = await evaluate<string>(page, "document.activeElement.id");
   await press(page, "Enter");
-  await waitFor(
-    page,
-    "location.pathname.startsWith('/photo/') && document.activeElement?.tagName === 'H1'",
-  );
   await check(
     "Enter on a frame opens its photo page with focus on the h1",
-    true,
+    await until(
+      page,
+      `location.pathname === '/photo/${frame.slice(6)}' && document.activeElement?.tagName === 'H1'`,
+    ),
+    await active(page),
   );
   const steps = await tabUntil(page, "Back to the collection", 10, 8);
   await check(
@@ -429,25 +569,25 @@ async function keyboard({ page, check }: Session, width: number) {
     steps < 10,
   );
   await press(page, "Enter");
-  await waitFor(page, `location.search === '?filter=${filterA.slug}'`);
-  await sleep(300);
   await check(
     "Back to the collection returns focus to the frame opened",
-    (await evaluate(page, "document.activeElement.id")) === frame,
+    await until(
+      page,
+      `location.search === '?filter=${filterA.slug}' && document.activeElement?.id === '${frame}'`,
+    ),
+    await active(page),
   );
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
-  if (first.next) {
-    await tabUntil(page, "Show frames", 80);
-    await press(page, "Enter");
-    await waitFor(page, `${frames} === ${two}`);
-    await sleep(300);
-    const next = (await ids(page))[shown] ?? "";
-    await check(
-      "Enter on Show frames puts focus on the first new frame",
-      (await active(page)).startsWith(`frame-${next}`),
-    );
-  }
+  await tabUntil(page, "Show frames", 80);
+  await press(page, "Enter");
+  await waitFor(page, `${frames} === ${two}`);
+  const next = (await ids(page))[shown] ?? "";
+  await check(
+    "Enter on Show frames puts focus on the first new frame",
+    await until(page, `document.activeElement?.id === 'frame-${next}'`),
+    await active(page),
+  );
   const toFooter = await tabUntil(page, "Source on GitHub", 120);
   await check(
     "Tab alone reaches the footer, nothing traps it",
@@ -456,24 +596,24 @@ async function keyboard({ page, check }: Session, width: number) {
   );
 }
 
-async function places({ page, on, check }: Session, width: number) {
+const placeKept =
+  "history.state?.scrollY === Math.round(scrollY) && new Promise((done) => setTimeout(() => done(history.state?.scrollY === Math.round(scrollY)), 300))";
+
+async function places({ page, on, check, provokes }: Session, width: number) {
   await size(page, width);
   await scheme(page, "light");
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
-  if (first.next) {
-    await evaluate(page, "document.querySelector('.more button').click()");
-    await waitFor(page, `${frames} === ${two}`);
-  }
+  await evaluate(page, "document.querySelector('.more button').click()");
+  await waitFor(page, `${frames} === ${two}`);
   await scrollToFrame(page, two - 3);
-  await sleep(500);
+  await waitFor(page, placeKept);
   const savedY = await scrollY(page);
   await page("Page.reload", {});
   await waitFor(page, `${frames} === ${two}`);
-  await sleep(500);
   await check(
     "a reload in the middle of the list returns to the place",
-    Math.abs((await scrollY(page)) - savedY) <= 2,
+    await until(page, `Math.abs(scrollY - ${savedY}) <= 2`),
     `scroll ${savedY} -> ${await scrollY(page)}`,
   );
   await scrollToFrame(page, shown - 4);
@@ -481,13 +621,14 @@ async function places({ page, on, check }: Session, width: number) {
   await open(page, "/nothing-here");
   await evaluate(page, "setTimeout(() => history.back(), 0)");
   await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
-  await sleep(500);
   await check(
     "leaving at once and coming back returns to the place",
-    Math.abs((await scrollY(page)) - leftY) <= 2,
+    await until(page, `Math.abs(scrollY - ${leftY}) <= 2`),
     `scroll ${leftY} -> ${await scrollY(page)}`,
   );
-  if (!first.next) return;
+  const failing =
+    "a page that fails while the list comes back says so and the entry keeps its pages";
+  provokes(failing, /^status 500 GET \S+\/api\/photos\?cursor=/);
   let cursors = 0;
   await page("Fetch.enable", {
     patterns: [
@@ -509,7 +650,7 @@ async function places({ page, on, check }: Session, width: number) {
   await page("Page.reload", {});
   await waitFor(page, "!!document.querySelector('.more-failed')");
   await check(
-    "a page that fails while the list comes back says so and the entry keeps its pages",
+    failing,
     (await evaluate<number>(page, frames)) === shown &&
       (await evaluate<number>(page, "history.state.pages")) === 2 &&
       (
@@ -522,16 +663,27 @@ async function places({ page, on, check }: Session, width: number) {
   );
   await page("Fetch.disable");
   await evaluate(page, "document.getElementById('more-retry').click()");
-  await waitFor(page, `${frames} === ${two}`);
-  await check("one press of Try again goes on from there", true);
+  await check(
+    "one press of Try again goes on from there",
+    await until(page, `${frames} === ${two}`),
+  );
 }
 
-async function network({ page, on, check }: Session, width: number) {
+const failWith = (page: Send, requestId: unknown, status: number) =>
+  page("Fetch.fulfillRequest", {
+    requestId,
+    responseCode: status,
+    responseHeaders: [{ name: "content-type", value: "application/json" }],
+    body: Buffer.from(
+      JSON.stringify({ error: "Something failed on our side." }),
+    ).toString("base64"),
+  });
+
+async function network({ page, on, check, provokes }: Session, width: number) {
   await size(page, width);
   await scheme(page, "light");
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
-  if (!first.next) return;
   const held: string[] = [];
   await page("Fetch.enable", {
     patterns: [
@@ -574,13 +726,18 @@ async function network({ page, on, check }: Session, width: number) {
     )) === "You are offline. What is on the page stays." &&
       (await evaluate<number>(page, frames)) === shown,
   );
+  const offline =
+    "a page asked for offline fails in words, with focus on Try again";
+  provokes(offline, /^failed net::ERR_INTERNET_DISCONNECTED /);
   await evaluate(page, "document.querySelector('.more button').click()");
   await waitFor(page, "!!document.querySelector('.more-failed')");
-  await sleep(300);
   await check(
-    "a page asked for offline fails in words, with focus on Try again",
-    (await evaluate<string>(page, live)).includes("You seem to be offline.") &&
-      (await evaluate(page, "document.activeElement.id")) === "more-retry",
+    offline,
+    await until(
+      page,
+      "document.activeElement?.id === 'more-retry' && document.querySelector('.collection [role=status]')?.textContent.includes('You seem to be offline.')",
+    ),
+    `${await evaluate<string>(page, live)} | ${await active(page)}`,
   );
   await page("Network.emulateNetworkConditions", {
     offline: false,
@@ -590,8 +747,372 @@ async function network({ page, on, check }: Session, width: number) {
   });
   await waitFor(page, "!document.querySelector('.offline-banner')");
   await press(page, "Enter");
-  await waitFor(page, `${frames} === ${two}`);
-  await check("back online, Try again brings the page", true);
+  await check(
+    "back online, Try again brings the page",
+    await until(page, `${frames} === ${two}`),
+  );
+  const photoFails =
+    "a photo whose request fails says so, and Try again brings it";
+  const thumbFails =
+    "a thumbnail that does not load leaves words in its frame, and the others stay";
+  const broken = first.photos[1]?.id ?? "";
+  provokes(
+    photoFails,
+    new RegExp(`^status 503 GET \\S+/api/photos/${square}$`),
+  );
+  provokes(
+    thumbFails,
+    new RegExp(`^status 404 GET \\S+/api/photos/${broken}/thumb\\.jpg`),
+  );
+  let failPhoto = true;
+  await page("Fetch.enable", {
+    patterns: [
+      { urlPattern: `*/api/photos/${square}`, requestStage: "Request" },
+      {
+        urlPattern: `*/api/photos/${broken}/thumb.jpg*`,
+        requestStage: "Request",
+      },
+    ],
+  });
+  on((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    const url = String((event.params.request as { url: string }).url);
+    const requestId = event.params.requestId;
+    void (
+      url.includes("/thumb.jpg")
+        ? failWith(page, requestId, 404)
+        : failPhoto
+          ? failWith(page, requestId, 503)
+          : page("Fetch.continueRequest", { requestId })
+    ).catch(() => undefined);
+  });
+  await open(page, `/photo/${square}`);
+  await waitFor(page, "!!document.querySelector('.state-panel[role=alert]')");
+  const said = await evaluate<string>(
+    page,
+    "document.querySelector('.state-panel').textContent",
+  );
+  failPhoto = false;
+  await evaluate(
+    page,
+    "document.querySelector('.state-panel .button-primary').click()",
+  );
+  await check(
+    photoFails,
+    said.includes("This photo could not be loaded.") &&
+      said.includes("The gallery had a problem on its side.") &&
+      (await until(
+        page,
+        "!!document.querySelector('.photo-figure img')?.complete && !document.querySelector('.state-panel')",
+      )),
+    said,
+  );
+  await page("Network.setCacheDisabled", { cacheDisabled: true });
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  await check(
+    thumbFails,
+    await until(
+      page,
+      `document.querySelector('#frame-${broken} .frame-missing')?.textContent.startsWith('Picture not available') && [...document.querySelectorAll('.sheet img')].length === ${shown - 1}`,
+    ),
+    await evaluate<string>(
+      page,
+      `document.querySelector('#frame-${broken}')?.textContent ?? 'no frame'`,
+    ),
+  );
+}
+
+async function search({ page, on, check, provokes }: Session, width: number) {
+  const asked: string[] = [];
+  let failing = false;
+  await page("Fetch.enable", {
+    patterns: [{ urlPattern: "*/api/search*", requestStage: "Request" }],
+  });
+  on((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    const requestId = event.params.requestId;
+    asked.push(String((event.params.request as { url: string }).url));
+    void (
+      failing
+        ? failWith(page, requestId, 500)
+        : page("Fetch.continueRequest", { requestId })
+    ).catch(() => undefined);
+  });
+  await size(page, width);
+  await scheme(page, "light");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  await evaluate(page, "scrollTo(0, 200)");
+  await waitFor(page, "scrollY === 200");
+  for (const letter of narrow) {
+    await evaluate(page, `${box}.focus()`);
+    await page("Input.insertText", { text: letter });
+  }
+  await sleep(500);
+  const whileTyping = asked.length;
+  await press(page, "Enter");
+  const firstPage = narrowFound.photos.map((photo) => photo.id);
+  await check(
+    "typing asks for nothing; Enter in the home page's box asks once and shows the results as frames, focus on their title",
+    whileTyping === 0 &&
+      (await until(
+        page,
+        `${showsResults(narrow, narrowFound.total)} && document.activeElement?.id === 'results-title'`,
+      )) &&
+      asked.length === 1 &&
+      JSON.stringify(await foundIds(page)) === JSON.stringify(firstPage),
+    `${whileTyping} asked while typing, ${asked.length} in all, focus ${await active(page)}`,
+  );
+  await check(
+    "a search made from a page scrolled down starts at the top of its own",
+    await until(page, "scrollY === 0", 2_000),
+    `scroll ${await scrollY(page)}`,
+  );
+  await check(
+    "the page and its title name the words, and the live region says how many were found",
+    (await evaluate(page, "document.title")) ===
+      `“${narrow}” · Contact Sheet` &&
+      (await evaluate(
+        page,
+        "document.querySelector('.results-title').textContent",
+      )) === `“${narrow}”` &&
+      (await resultsSay(page)) ===
+        `${narrowFound.total} photos found for “${narrow}”; ${narrowFound.total} shown.`,
+    await resultsSay(page),
+  );
+  await check(
+    "each result says where its words are, with the words marked",
+    await evaluate<boolean>(
+      page,
+      "[...document.querySelectorAll('.results .frame')].every((frame) => !!frame.querySelector('.match-detail mark')?.textContent)",
+    ),
+  );
+  await type(page, wide);
+  await press(page, "Enter");
+  const wideFirst = await until(page, showsResults(wide, 18));
+  await check(
+    "a search from the page's own box keeps focus in the box, and the live region says the new result",
+    wideFirst &&
+      (await evaluate<boolean>(page, `document.activeElement === ${box}`)) &&
+      (await until(
+        page,
+        `document.querySelector('.results [role=status]').textContent === ${JSON.stringify(`${wideFound.total} photos found for “${wide}”; 18 shown.`)}`,
+      )),
+    await resultsSay(page),
+  );
+  await evaluate(page, "document.querySelector('.more button').click()");
+  const wideAll = await until(page, showsResults(wide, wideFound.total));
+  const everyId = await foundIds(page);
+  await check(
+    "Show frames adds the next page, each photo once, and the end says every photo found is shown",
+    wideAll &&
+      new Set(everyId).size === wideFound.total &&
+      JSON.stringify(everyId.slice(0, 18)) ===
+        JSON.stringify(wideFound.photos.map((photo) => photo.id)) &&
+      (await evaluate(
+        page,
+        "document.querySelector('.end-note')?.textContent",
+      )) === `All ${wideFound.total} frames are shown.`,
+    `${everyId.length} of ${wideFound.total}`,
+  );
+  await evaluate(
+    page,
+    `document.getElementById('frame-${everyId[wideFound.total - 2]}').scrollIntoView({ block: 'center' })`,
+  );
+  await waitFor(page, placeKept);
+  const savedY = await scrollY(page);
+  await page("Page.reload", {});
+  await check(
+    "a reload keeps the words, the pages and the place",
+    (await until(
+      page,
+      `${showsResults(wide, wideFound.total)} && Math.abs(scrollY - ${savedY}) <= 2`,
+    )) && (await evaluate(page, `${box}.value`)) === wide,
+    `scroll ${savedY} -> ${await scrollY(page)}`,
+  );
+  await evaluate(page, "setTimeout(() => history.back(), 0)");
+  const earlier = await until(
+    page,
+    `${showsResults(narrow, narrowFound.total)} && ${box}.value === ${JSON.stringify(narrow)}`,
+  );
+  await evaluate(page, "setTimeout(() => history.forward(), 0)");
+  await check(
+    "back returns to the earlier words and forward to the later ones, place kept",
+    earlier &&
+      (await until(
+        page,
+        `${showsResults(wide, wideFound.total)} && ${box}.value === ${JSON.stringify(wide)} && Math.abs(scrollY - ${savedY}) <= 2`,
+      )),
+    `scroll ${await scrollY(page)}`,
+  );
+  await type(page, lost);
+  await press(page, "Enter");
+  await check(
+    "nothing found names the words and offers ways on, and does not look like a failure",
+    (await until(
+      page,
+      `document.querySelector('.results .panel-title')?.textContent === 'No photos found for “${lost}”.' && document.querySelectorAll('.results .sheet').length === 0`,
+    )) &&
+      (await resultsSay(page)) === `No photos found for “${lost}”.` &&
+      (await evaluate(
+        page,
+        "document.querySelector('.results .panel a')?.getAttribute('href')",
+      )) === "/" &&
+      (
+        await evaluate<string>(
+          page,
+          "document.querySelector('.results .panel').textContent",
+        )
+      ).includes(`the word “${lost}”`),
+    await resultsSay(page),
+  );
+  await evaluate(
+    page,
+    "[...document.querySelectorAll('.results .panel button')].find((button) => button.textContent === 'Clear the words').click()",
+  );
+  const before = asked.length;
+  await press(page, "Enter");
+  await sleep(300);
+  await check(
+    "Clear the words empties the box and puts focus in it, and an empty box searches for nothing",
+    (await evaluate<boolean>(
+      page,
+      `document.activeElement === ${box} && ${box}.value === ''`,
+    )) &&
+      asked.length === before &&
+      (await evaluate(page, "location.search")) === `?q=${lost}`,
+  );
+  await open(page, address("the and of"));
+  await check(
+    "a search of common words only says that no word was searched",
+    await until(
+      page,
+      "document.querySelector('.results .panel-title')?.textContent === 'Nothing in “the and of” is a word to search.'",
+    ),
+    await resultsSay(page),
+  );
+  const markup = '"><img src=x onerror=alert(1)> phở* NEAR(';
+  await open(page, address(markup));
+  await check(
+    "markup and search syntax typed as words stay words",
+    (await until(
+      page,
+      "!!document.querySelector('.results [role=status]')?.textContent.startsWith('Nothing') || !!document.querySelector('.results .sheet') || !!document.querySelector('.results .panel')",
+    )) &&
+      (await evaluate<string>(
+        page,
+        "document.querySelector('.results-title').textContent",
+      )) === `“${markup}”` &&
+      (await evaluate<number>(
+        page,
+        "document.querySelectorAll('.results-head img, .results .panel img').length",
+      )) === 0 &&
+      !(await resultsSay(page)).includes("did not work"),
+    await resultsSay(page),
+  );
+  const tooLong =
+    "an address with 5,000 characters says the search is too long";
+  provokes(tooLong, /^status 400 GET \S+\/api\/search\?q=x{5000}$/);
+  await open(page, address("x".repeat(5_000)));
+  await check(
+    tooLong,
+    await until(
+      page,
+      "document.querySelector('.results .panel-title')?.textContent === 'This search is too long.'",
+    ),
+    (await resultsSay(page)).slice(0, 80),
+  );
+  const fails =
+    "a search that fails says so, never as nothing found, and Try again brings the results";
+  provokes(fails, /^status 500 GET \S+\/api\/search\?q=/);
+  failing = true;
+  await open(page, address(narrow));
+  const failed = await until(
+    page,
+    "document.querySelector('.results .panel-title')?.textContent === 'The search did not work.'",
+  );
+  const failedSays = await resultsSay(page);
+  const failedText = await evaluate<string>(
+    page,
+    "document.querySelector('.results').textContent",
+  );
+  failing = false;
+  await evaluate(
+    page,
+    "document.querySelector('.results .panel .button-primary').click()",
+  );
+  await check(
+    fails,
+    failed &&
+      failedSays.startsWith(`The search for “${narrow}” did not work.`) &&
+      !failedText.includes("No photos") &&
+      (await until(page, showsResults(narrow, narrowFound.total))),
+    failedSays,
+  );
+  const offline =
+    "offline, a search says the site could not be reached and promises nothing else works; back online, Try again brings it";
+  provokes(offline, /^failed net::ERR_INTERNET_DISCONNECTED /);
+  const connect = (up: boolean) =>
+    page("Network.emulateNetworkConditions", {
+      offline: !up,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+  await connect(false);
+  await type(page, lost);
+  await press(page, "Enter");
+  const unreached = await until(
+    page,
+    "document.querySelector('.results .panel-text')?.textContent === 'The site could not be reached; you may be offline. No answer came, so this does not say whether a photo matches.'",
+  );
+  await connect(true);
+  await evaluate(
+    page,
+    "document.querySelector('.results .panel .button-primary').click()",
+  );
+  await check(
+    offline,
+    unreached &&
+      (await until(
+        page,
+        `document.querySelector('.results .panel-title')?.textContent === 'No photos found for “${lost}”.'`,
+      )),
+    await resultsSay(page),
+  );
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  let tabs = 0;
+  while (
+    tabs < 20 &&
+    !(await evaluate<boolean>(page, `document.activeElement === ${box}`))
+  ) {
+    await press(page, "Tab");
+    tabs += 1;
+  }
+  await page("Input.insertText", { text: narrow });
+  await press(page, "Enter");
+  await until(page, showsResults(narrow, narrowFound.total));
+  const toFrame = await tabUntil(page, "frame-", 10);
+  const frame = await evaluate<string>(page, "document.activeElement.id");
+  await press(page, "Enter");
+  const photoOpened = await until(
+    page,
+    `location.pathname === '/photo/${frame.slice(6)}' && document.activeElement?.tagName === 'H1'`,
+  );
+  await evaluate(page, "setTimeout(() => history.back(), 0)");
+  await check(
+    "by keyboard alone: Tab to the box, type, Enter, Tab to a result, Enter opens it, back returns to it",
+    tabs < 20 &&
+      toFrame < 10 &&
+      photoOpened &&
+      (await until(
+        page,
+        `${showsResults(narrow, narrowFound.total)} && document.activeElement?.id === '${frame}'`,
+      )),
+    `${tabs} presses to the box, ${toFrame} to the first result`,
+  );
 }
 
 const axeSource = readFileSync(
@@ -630,7 +1151,13 @@ async function access({ page, check }: Session, width: number) {
   await size(page, width);
   for (const value of ["light", "dark"] as const) {
     await scheme(page, value);
-    for (const path of ["/", `/photo/${square}`, "/nothing-here"]) {
+    for (const path of [
+      "/",
+      `/photo/${square}`,
+      "/nothing-here",
+      address(narrow),
+      address(lost),
+    ]) {
       await open(page, path);
       await waitFor(
         page,
@@ -638,7 +1165,7 @@ async function access({ page, check }: Session, width: number) {
       );
       await settled(page);
       const answer = await axe(page);
-      const where = `${path.replace(/\//g, "_") || "_"}-${value}-${width}`;
+      const where = `${path.replace(/[^A-Za-z0-9-]+/g, "_")}-${value}-${width}`;
       keep(`axe/${where}.json`, JSON.stringify(answer, null, 2));
       await check(
         `${path} in the ${value} scheme has no axe violation`,
@@ -652,31 +1179,50 @@ async function access({ page, check }: Session, width: number) {
     }
   }
   await scheme(page, "light");
+  for (const path of [
+    "/",
+    `/photo/${square}`,
+    "/nothing-here",
+    address(narrow),
+    address(lost),
+  ]) {
+    await open(page, path);
+    await waitFor(
+      page,
+      path === "/"
+        ? `${frames} === ${shown}`
+        : "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
+    );
+    const targets = await evaluate<{ measured: number; small: string[] }>(
+      page,
+      "(() => { const all = [...document.querySelectorAll('button, .button, input, .chip, .nav a, .crumbs a, .sheet a, .way[href], .wordmark, .footer-nav a')].filter((el) => el.getClientRects().length > 0); return { measured: all.length, small: all.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((el) => el.outerHTML.slice(0, 60)) }; })()",
+    );
+    await check(
+      `every control on ${path} is at least 24 by 24 pixels`,
+      targets.measured >= 4 && targets.small.length === 0,
+      `${targets.measured} measured; ${targets.small.slice(0, 3).join("; ")}`,
+    );
+  }
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
-  const small = await evaluate<string[]>(
+  await evaluate(
     page,
-    "[...document.querySelectorAll('button, .button, .chip, .nav a, .crumbs a, .sheet a')].filter((el) => el.getClientRects().length > 0).filter((el) => { const r = el.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((el) => el.outerHTML.slice(0, 60))",
-  );
-  await check(
-    "every control is at least 24 by 24 pixels",
-    small.length === 0,
-    small.slice(0, 3).join("; "),
-  );
-  const order = await evaluate<boolean>(
-    page,
-    "(() => { window.__seen = []; document.addEventListener('focusin', (e) => window.__seen.push(e.target)); return true; })()",
+    "(() => { window.__seen = []; document.addEventListener('focusin', (e) => { const list = e.target.closest('li')?.parentElement; const r = e.target.getBoundingClientRect(); const l = list ? list.getBoundingClientRect() : { top: -scrollY, left: -scrollX }; const dx = list ? list.scrollLeft : 0; const dy = list ? list.scrollTop : 0; window.__seen.push({ el: e.target, top: r.top - l.top + dy, bottom: r.bottom - l.top + dy, left: r.left - l.left + dx }); }); })()",
   );
   const tabbable = await evaluate<number>(
     page,
-    "[...document.querySelectorAll('a[href], button, [tabindex=\"0\"]')].filter((el) => !el.closest('[aria-hidden=true]') && el.getClientRects().length > 0).length",
+    "[...document.querySelectorAll('a[href], button, input, [tabindex=\"0\"]')].filter((el) => !el.closest('[aria-hidden=true]') && el.getClientRects().length > 0).length",
   );
   for (let n = 0; n < tabbable; n += 1) await press(page, "Tab");
-  const ordered = await evaluate<boolean>(
+  const order = await evaluate<{ seen: number; wrong: string[] }>(
     page,
-    "window.__seen.every((el, i, seen) => i === 0 || Boolean(seen[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))",
+    "(() => { const seen = window.__seen; const item = (el) => el.closest('li'); const wrong = []; seen.forEach((b, i) => { if (i === 0) return; const a = seen[i - 1]; const after = Boolean(a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING); const siblings = item(a.el) && item(b.el) && item(a.el).parentElement === item(b.el).parentElement; const sameLine = b.top < a.bottom && a.top < b.bottom; const read = !siblings || (sameLine ? b.left > a.left : b.top > a.top); if (!after || !read) wrong.push((a.el.textContent || a.el.tagName).trim().slice(0, 20) + ' -> ' + (b.el.textContent || b.el.tagName).trim().slice(0, 20)); }); return { seen: seen.length, wrong }; })()",
   );
-  await check("Tab follows the page's order", order && ordered);
+  await check(
+    "Tab follows the page's order, as it reads, through every control",
+    order.seen >= tabbable && tabbable >= 30 && order.wrong.length === 0,
+    `${order.seen} focused of ${tabbable}; ${order.wrong.slice(0, 3).join("; ")}`,
+  );
   const ring = await evaluate<boolean>(
     page,
     "(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0; })()",
@@ -759,9 +1305,19 @@ async function reflow({ page, check }: Session) {
       `/photo/${square}`,
       `/photo/${tall}`,
       "/nothing-here",
+      address(wide),
+      address(lost),
+      address("x".repeat(200)),
     ]) {
       await open(page, path);
-      await waitFor(page, "!!document.querySelector('main h1')");
+      await waitFor(
+        page,
+        path === "/"
+          ? `${frames} === ${shown}`
+          : path.startsWith("/photo/")
+            ? "!!document.querySelector('.photo-figure img')?.complete"
+            : "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
+      );
       await evaluate(page, "document.documentElement.style.fontSize = '200%'");
       await evaluate(
         page,
@@ -772,7 +1328,7 @@ async function reflow({ page, check }: Session) {
         "document.documentElement.scrollWidth - document.documentElement.clientWidth",
       );
       await check(
-        `no sideways scroll at ${width} px with text at 200 %, ${path}`,
+        `no sideways scroll at ${width} px with text at 200 %, ${path.length > 60 ? `${path.slice(0, 20)}… (${path.length} characters)` : path}`,
         sideways <= 0,
         `${sideways} px`,
       );
@@ -894,6 +1450,21 @@ const shots: readonly Shot[] = [
   { name: "not-found-390", path: "/nothing-here", width: 390 },
   { name: "photo-missing-1440", path: "/photo/ffffffffffffffff", width: 1440 },
   { name: "gallery-failed-1440", path: "/", width: 1440, failing: true },
+  { name: "search-390", path: address(narrow), width: 390 },
+  { name: "search-1440", path: address(wide), width: 1440 },
+  {
+    name: "search-1440-dark",
+    path: address(wide),
+    width: 1440,
+    dark: true,
+  },
+  { name: "search-nothing-390", path: address(lost), width: 390 },
+  {
+    name: "search-failed-1440",
+    path: address(narrow),
+    width: 1440,
+    failing: true,
+  },
 ];
 
 const channelMovesMoreThan = 40;
@@ -964,12 +1535,25 @@ async function compare(name: string, png: Buffer) {
   };
 }
 
-async function looks({ page, on, check }: Session) {
+async function looks({ page, on, check, provokes }: Session) {
+  provokes(
+    "the gallery-failed-1440 picture matches the committed one",
+    /^status 500 GET \S+\/api\/photos$/,
+  );
+  provokes(
+    "the search-failed-1440 picture matches the committed one",
+    /^status 500 GET \S+\/api\/search\?q=/,
+  );
+  provokes(
+    "the photo-missing-1440 picture matches the committed one",
+    /^status 404 GET \S+\/api\/photos\/ffffffffffffffff$/,
+  );
   let failing = false;
   await page("Fetch.enable", {
     patterns: [
       { urlPattern: "*/api/photos?*", requestStage: "Request" },
       { urlPattern: "*/api/photos", requestStage: "Request" },
+      { urlPattern: "*/api/search?*", requestStage: "Request" },
     ],
   });
   on((event) => {
@@ -997,7 +1581,6 @@ async function looks({ page, on, check }: Session) {
       "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
     );
     await settled(page);
-    await sleep(300);
     const result = await compare(shot.name, await screenshot(page));
     await check(
       `the ${shot.name} picture matches the committed one`,
@@ -1010,28 +1593,32 @@ async function looks({ page, on, check }: Session) {
 const groups: Record<string, () => Promise<void>> = {
   mouse: async () => {
     for (const width of [390, 1440])
-      await session(`mouse-${width}`, (s) => mouse(s, width));
+      await session(`mouse-${width}`, 23, (s) => mouse(s, width));
   },
   keyboard: async () => {
     for (const width of [390, 1440])
-      await session(`keyboard-${width}`, (s) => keyboard(s, width));
+      await session(`keyboard-${width}`, 8, (s) => keyboard(s, width));
   },
   places: async () => {
     for (const width of [390, 1440])
-      await session(`places-${width}`, (s) => places(s, width));
+      await session(`places-${width}`, 4, (s) => places(s, width));
   },
   network: async () => {
     for (const width of [390, 1440])
-      await session(`network-${width}`, (s) => network(s, width));
+      await session(`network-${width}`, 6, (s) => network(s, width));
   },
   access: async () => {
     for (const width of [390, 1440])
-      await session(`access-${width}`, (s) => access(s, width));
-    await session("axe-planted", axePlanted);
+      await session(`access-${width}`, 17, (s) => access(s, width));
+    await session("axe-planted", 7, axePlanted);
   },
-  reflow: () => session("reflow", reflow),
-  attacks: () => session("attacks", attacks),
-  pictures: () => session("pictures", looks),
+  search: async () => {
+    for (const width of [390, 1440])
+      await session(`search-${width}`, 16, (s) => search(s, width));
+  },
+  reflow: () => session("reflow", 21, reflow),
+  attacks: () => session("attacks", 8, attacks),
+  pictures: () => session("pictures", shots.length, looks),
 };
 
 const asked = process.argv.slice(2);

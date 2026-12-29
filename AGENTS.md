@@ -7,11 +7,11 @@ Contact Sheet is built one plan entry at a time. The plan is [docs/plan.md](docs
 Use Node 26 and npm.
 
 - Install: `npm ci`
-- Lint: `npm run lint`. It runs ESLint, then ESLint again with only `local/no-comments` and with inline configuration ignored, then `prettier --check`. Fix formatting with `npm run format`.
+- Lint: `npm run lint`. It runs ESLint, then ESLint again with only `local/no-comments` and with inline configuration ignored, then the guard on search methods (`eslint.methods.config.js`), also with inline configuration ignored, then `prettier --check`. Fix formatting with `npm run format`.
 - Type-check (Worker types up to date, then `tsc -b`): `npm run typecheck`
 - Test: `npm test`
 - Build the front end and the Worker: `npm run build`
-- Evals (both baselines and the RAG checks; rewrites `evals/results/` and `docs/evals/results.md`): `npm run evals`. Compare two results files: `npm run evals -- compare <committed.json> <new.json>`.
+- Evals (every registered method and the RAG checks; rewrites `evals/results/` and `docs/evals/results.md`): `npm run evals`. Compare two results files: `npm run evals -- compare <committed.json> <new.json>`.
 - Seed the local D1 database and R2 bucket from the committed manifest (applies the migrations first; needs the ingestion's data folder): `npm run seed -- --data <data folder>`. [docs/data-model.md](docs/data-model.md) says what it writes and costs.
 
 After a change to `wrangler.jsonc`, run `WRANGLER_SEND_METRICS=false npx wrangler types` and commit `worker-configuration.d.ts`.
@@ -25,7 +25,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `seed/`: the seed of the local database and bucket (`npm run seed`) and its tests.
 - `src/`: the React single-page application, served as Workers static assets.
 - `qa/browser/`: the end-to-end checks of entry 7, run by the CI job `browser` on every pull request: `cdp.ts` drives a Chrome over its debugging port with Node's own WebSocket (no package), `checks.ts` holds every check and compares pages with the reference pictures in `pictures/`, and `seed.ts` seeds the photos whose pictures are committed. Locally: `npm run build`, `npm run seed:browser` (it replaces the local collection; `--persist-to <folder>` writes elsewhere), serve the build, then `CHROME=<a Chrome binary> npm run test:browser [group…]`, with `BASE` for another address than `vite preview`'s. [docs/qa/entry-07-browser.md](docs/qa/entry-07-browser.md) says how a picture is updated and what a failed run leaves.
-- `eslint-rules/`: the local ESLint rule `no-comments` and its tests. At the root, `eslint.no-comments.config.js` runs the rule, and `eslint.config.js` registers it and holds the ignores both passes share.
+- `eslint-rules/`: the local ESLint rule `no-comments` and its tests, and `method-modules.ts`, the modules the search methods are built from. At the root, `eslint.no-comments.config.js` runs the rule, `eslint.methods.config.js` refuses files, processes, network, packages and the golden set in those modules ([docs/evals/harness.md](docs/evals/harness.md)), and `eslint.config.js` registers the rule and holds the ignores the passes share.
 - `ingest/`: the offline dataset ingestion script (`npm run ingest`).
 - `evals/golden/`: the golden dataset builder (`npm run golden`), its written inputs (`authored/`) and the files it builds (`data/`).
 - `evals/harness/`: the eval harness, metrics, baselines and RAG checks (`npm run evals`); `evals/results/`: the committed results files.

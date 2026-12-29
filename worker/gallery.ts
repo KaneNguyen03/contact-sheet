@@ -56,7 +56,7 @@ function decodeCursor(cursor: string): { filter: string; photoId: string } {
   return { filter, photoId };
 }
 
-function limitOf(value: string | undefined): number {
+export function limitOf(value: string | undefined): number {
   if (value === undefined) return pageSize.usual;
   const limit = /^[1-9][0-9]{0,2}$/.test(value) ? Number(value) : 0;
   if (limit < 1 || limit > pageSize.most) {

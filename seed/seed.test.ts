@@ -9,6 +9,7 @@ import {
   entriesFrom,
   fixtureData,
   labelsOf,
+  searchDrift,
   startWorker,
   type ManifestFields,
 } from "./fixtures.ts";
@@ -198,6 +199,7 @@ describe("seed", () => {
       rowsWritten: 0,
       batches: 0,
     });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("stops before its budget, and the next run finishes with what one full run gives", async () => {
@@ -293,6 +295,7 @@ describe("seed", () => {
     expect(await all("SELECT rowid FROM search_fts")).toHaveLength(7);
     expect(await keysOf(droppedId)).toBe(0);
     expect(await counts()).toMatchObject({ all: 7, skewer: 3 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("updates a changed photo in place, keeps its comments and follows its new labels and caption", async () => {
@@ -338,6 +341,7 @@ describe("seed", () => {
       "SELECT rowid FROM search_fts WHERE search_fts MATCH 'night'",
     );
     expect(found).toHaveLength(1);
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("writes a credit correction that changes only the author and the profile link", async () => {
@@ -405,6 +409,7 @@ describe("seed", () => {
     expect(await all("SELECT rowid FROM search_fts")).toHaveLength(8);
     expect(await all("SELECT * FROM comments")).toEqual([]);
     expect(await counts()).toMatchObject({ all: 8, skewer: 4 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("puts the opening frames first in their order, passes over one not in the stock, and closes up when one leaves", async () => {
@@ -463,6 +468,7 @@ describe("seed", () => {
       { id: a, position: 2 },
     ]);
     expect(await counts()).toMatchObject({ all: 8 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("shows a reader only photos whose pictures and attribution are stored, while it writes pictures", async () => {
@@ -509,6 +515,35 @@ describe("seed", () => {
       photosPerBatch: 3,
     });
     expect(shown).toEqual([0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 6, 6, 6, 6]);
+  });
+
+  it("tags each photo by the classes of tagsAmong when it is given, not by the photos it stores", async () => {
+    const stored = [entries[1], entries[3]].filter(
+      (entry) => entry !== undefined,
+    );
+    const among = tagsOf(entries.map((entry) => entry.photo));
+    const alone = tagsOf(stored.map((entry) => entry.photo));
+    expect(
+      stored.filter(
+        (entry) => among.get(entry.photo.id) !== alone.get(entry.photo.id),
+      ),
+    ).toHaveLength(1);
+    await seed(worker.env, stored, {
+      budget: 100_000,
+      tagsAmong: entries.map((entry) => entry.photo),
+    });
+    expect(
+      await all<{ id: string; tag: string }>(
+        "SELECT id, tag FROM images ORDER BY id",
+      ),
+    ).toEqual(
+      stored
+        .map((entry) => ({
+          id: entry.photo.id,
+          tag: among.get(entry.photo.id),
+        }))
+        .sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
   });
 
   it("writes fewer rows per photo than the bound its budget check assumes", async () => {

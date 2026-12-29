@@ -3,11 +3,12 @@ import type { Frame, Photo } from "./api";
 import type { GalleryState } from "./gallery";
 import {
   focusAfterMore,
-  galleryLanding,
+  landingOf,
   galleryTitle,
   linkAction,
   pagesToKeep,
   photoTitle,
+  searchTitle,
 } from "./shell";
 
 const frame = (index: number): Frame => ({
@@ -70,13 +71,13 @@ describe("the shell's titles", () => {
 describe("where the gallery lands", () => {
   it("goes back to its scroll with focus on the frame that was opened, or on the heading after a change of page", () => {
     expect(
-      galleryLanding({ scrollY: 3025, opened: "00000000000000a1" }, true),
+      landingOf({ scrollY: 3025, opened: "00000000000000a1" }, true),
     ).toEqual({
       scrollY: 3025,
       frame: "frame-00000000000000a1",
       heading: true,
     });
-    expect(galleryLanding({}, false)).toEqual({
+    expect(landingOf({}, false)).toEqual({
       scrollY: undefined,
       frame: null,
       heading: false,
@@ -135,5 +136,12 @@ describe("where focus goes after Show frames", () => {
     expect(focusAfterMore(state({ restarted: true }), 18)).toBe(
       `frame-${frame(0).id}`,
     );
+  });
+});
+
+describe("searchTitle", () => {
+  it("names the words searched, or Search when there are none", () => {
+    expect(searchTitle("night market")).toBe("“night market” · Contact Sheet");
+    expect(searchTitle("")).toBe("Search · Contact Sheet");
   });
 });

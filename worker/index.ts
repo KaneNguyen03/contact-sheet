@@ -4,6 +4,7 @@ import { galleryPage } from "./gallery";
 import { refusal } from "./http";
 import { photoPage } from "./photo";
 import { picture } from "./pictures";
+import { searchPage } from "./search";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -21,6 +22,7 @@ app.get("/api/health", (c) => c.json({ status: "ok" }));
 app.get("/api/photos", galleryPage);
 app.get("/api/photos/:id", photoPage);
 app.get("/api/photos/:id/:file", picture);
+app.get("/api/search", searchPage);
 
 app.notFound(() => refusal(404, "Nothing is at this address.").getResponse());
 

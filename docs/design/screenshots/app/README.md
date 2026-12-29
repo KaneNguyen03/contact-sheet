@@ -1,8 +1,8 @@
-# Screenshots of the application, entry 6
+# Screenshots of the application, entries 6 and 11
 
 Real pages, not mock-ups: the built application served by `vite preview` on the local `workerd` runtime, with the collection seeded from the data folder (3,850 photos), taken in headless Chrome through the DevTools protocol at one device pixel per CSS pixel. Pictures marked "whole page" show the page from top to bottom; the others show one screen of it. Each is stored as a palette PNG. [CREDITS.md](CREDITS.md) gives the credit line of every photo they show.
 
-These pictures are of entry 6. Entry 7 changed one thing they show: opening frame 009, candied fruit tagged "Hawker", is now pork barbecue skewers tagged "Satay" ([data-model.md](../../../data-model.md#tag)). The pages as they are now, on the browser checks' 27 photos, are the reference pictures in [`qa/browser/pictures/`](../../../../qa/browser/pictures), which every pull request compares with.
+The gallery at 1,440 pixels and the search pages were taken in entry 11, on the seed as it is now; the others are of entry 6. Between them, opening frame 009, candied fruit tagged "Hawker", became pork barbecue skewers tagged "Satay" (entry 7, [data-model.md](../../../data-model.md#tag)), and the dashed panel in the hero gave way to the search box. The pages as they are now, on the browser checks' 27 photos, are the reference pictures in [`qa/browser/pictures/`](../../../../qa/browser/pictures), which every pull request compares with.
 
 The states that need a fault were made by answering one request in the browser instead of the Worker; the request and the answer are named under each picture. Nothing else was changed.
 
@@ -31,6 +31,38 @@ The states that need a fault were made by answering one request in the browser i
 The address is `/?filter=noodle`; the chip carries `aria-current="page"` and the frames are numbered from 001 within the filter.
 
 ![Gallery filtered to Noodle at 1,440 pixels](gallery-filter-noodle-1440-light.png)
+
+## Search, entry 11
+
+Light scheme, whole page, at 390 and 1,440 pixels.
+
+### Results: “grilled skewers at night”
+
+Of these eighteen, only frame 006 has the word "night", in its title; the others are found by "grilled" or "skewers".
+
+![Search results at 1,440 pixels](search-results-1440-light.png)
+
+![Search results at 390 pixels](search-results-390-light.png)
+
+### One word: “ramen”
+
+![One word at 1,440 pixels](search-one-word-1440-light.png)
+
+![One word at 390 pixels](search-one-word-390-light.png)
+
+### Nothing found: “snowboard”
+
+![Nothing found at 1,440 pixels](search-nothing-1440-light.png)
+
+![Nothing found at 390 pixels](search-nothing-390-light.png)
+
+### A search that fails: “noodle soup”
+
+Every `/api/search` request answered 500.
+
+![Search failed at 1,440 pixels](search-failed-1440-light.png)
+
+![Search failed at 390 pixels](search-failed-390-light.png)
 
 ## Photo page
 

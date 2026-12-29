@@ -16,6 +16,22 @@ export interface Frame {
   readonly tag: string;
   readonly caption: string;
   readonly thumb: Picture;
+  readonly found?: Found;
+}
+
+/** Where a search found its words in a photo: runs of the title or caption that alternate between not found and found, starting with not found; none for a comment. */
+export interface Found {
+  readonly in: "title" | "caption" | "comments";
+  readonly runs: readonly string[];
+}
+
+export interface SearchPage {
+  readonly query: string;
+  readonly words: readonly string[];
+  readonly ignored: readonly string[];
+  readonly total: number;
+  readonly photos: readonly Frame[];
+  readonly next: string | null;
 }
 
 export interface GalleryPage {
@@ -91,6 +107,12 @@ export const pageUrl = (filter: string, cursor: string | null) => {
   if (cursor) query.set("cursor", cursor);
   const text = query.toString();
   return text ? `/api/photos?${text}` : "/api/photos";
+};
+
+export const searchUrl = (query: string, cursor: string | null) => {
+  const parameters = new URLSearchParams({ q: query });
+  if (cursor) parameters.set("cursor", cursor);
+  return `/api/search?${parameters}`;
 };
 
 export const photoUrl = (id: string) => `/api/photos/${id}`;

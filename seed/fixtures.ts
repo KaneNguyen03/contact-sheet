@@ -183,3 +183,29 @@ export async function rebuildImageSources(
     ].map((statement) => db.prepare(statement)),
   );
 }
+
+/**
+ * Where `search_fts` and the rows it is kept from disagree: a photo whose
+ * search row is missing or holds another title, caption or set of shown
+ * comments, and a search row for no photo. The triggers keep them equal;
+ * nothing else checks it, so tests call this after every kind of write.
+ */
+export async function searchDrift(db: SeedBindings["DB"]) {
+  const { results } = await db
+    .prepare(
+      `SELECT 'photo ' || i.id AS drift FROM images i
+       LEFT JOIN search_fts s ON s.rowid = i.position
+       WHERE s.rowid IS NULL
+          OR s.title IS NOT i.title
+          OR s.caption IS NOT i.caption
+          OR s.comments IS NOT (
+            SELECT coalesce(group_concat(body, char(10)), '') FROM comments
+            WHERE image_id = i.id AND removed_at IS NULL
+          )
+       UNION ALL
+       SELECT 'search row ' || rowid FROM search_fts
+       WHERE rowid NOT IN (SELECT position FROM images)`,
+    )
+    .all<{ drift: string }>();
+  return results.map((row) => row.drift);
+}

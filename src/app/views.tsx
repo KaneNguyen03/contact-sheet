@@ -1,7 +1,10 @@
-import type { MouseEvent, ReactNode } from "react";
-import type { Failure, Filter, Frame, Photo } from "./api";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import type { Failure, Filter, Found, Frame, Photo } from "./api";
 import type { GalleryState } from "./gallery";
-import { galleryHref, photoHref } from "./route";
+import { Icon } from "./icon";
+import type { ListingState } from "./listing";
+import { galleryHref, photoHref, searchHref } from "./route";
+import { SearchBox } from "./search-box";
 import { count, creditText, describe, frameNumber, titleOf } from "./text";
 
 export type Open = (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
@@ -10,17 +13,13 @@ const sourceUrl = "https://github.com/KaneNguyen03/contact-sheet";
 
 export const eagerFrames = 6;
 
-function Icon({ name, small }: { name: string; small?: boolean }) {
-  return (
-    <svg className={small ? "icon icon-sm" : "icon"} aria-hidden="true">
-      <use href={`#i-${name}`} />
-    </svg>
-  );
-}
-
 function Sprite() {
   return (
     <svg className="visually-hidden" aria-hidden="true" focusable="false">
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </symbol>
       <symbol id="i-image" viewBox="0 0 24 24">
         <rect x="3" y="4" width="18" height="16" rx="2" />
         <circle cx="9" cy="10" r="2" />
@@ -94,7 +93,7 @@ export function Shell({
   open,
   children,
 }: {
-  page: "gallery" | "photo" | "missing";
+  page: "gallery" | "photo" | "search" | "missing";
   online: boolean;
   open: Open;
   children: ReactNode;
@@ -155,6 +154,30 @@ export function Shell({
   );
 }
 
+const foundWhere: Record<Found["in"], string> = {
+  title: "Title has",
+  caption: "Caption has",
+  comments: "A comment matches",
+};
+
+function MatchDetail({ found }: { found: Found }) {
+  return (
+    <p className="match-detail">
+      {foundWhere[found.in]}
+      {found.runs.length ? (
+        <>
+          {" "}
+          “
+          {found.runs.map((run, index) =>
+            index % 2 ? <mark key={index}>{run}</mark> : run,
+          )}
+          ”
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 const failureText: Record<Failure, string> = {
   offline: "You seem to be offline.",
   refused: "The gallery did not accept this request.",
@@ -162,7 +185,7 @@ const failureText: Record<Failure, string> = {
   server: "The gallery had a problem on its side.",
 };
 
-function FrameView({
+export function FrameView({
   frame,
   index,
   broken,
@@ -215,11 +238,12 @@ function FrameView({
           <span className="frame-tag">{frame.tag}</span>
         </span>
       </a>
+      {frame.found ? <MatchDetail found={frame.found} /> : null}
     </li>
   );
 }
 
-function Skeletons({ frames }: { frames: number }) {
+export function Skeletons({ frames }: { frames: number }) {
   return (
     <ul className="sheet sheet-home" aria-hidden="true">
       {Array.from({ length: frames }, (_, index) => (
@@ -281,7 +305,36 @@ function Strip({ frames }: { frames: readonly Frame[] }) {
   );
 }
 
-function Hero({ total }: { total: number | null }) {
+function HomeSearch({ onSearch }: { onSearch: (words: string) => void }) {
+  const [words, setWords] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="hero-search">
+      <SearchBox
+        words={words}
+        onWords={setWords}
+        onSearch={onSearch}
+        input={input}
+      />
+      <p className="composer-hint">
+        Searching by words works now. Adding a photo that looks like what you
+        want, and asking a question, are being built.
+      </p>
+    </div>
+  );
+}
+
+const exampleSearch = "noodle soup at a stall";
+
+function Hero({
+  total,
+  open,
+  onSearch,
+}: {
+  total: number | null;
+  open: Open;
+  onSearch: (words: string) => void;
+}) {
   return (
     <div>
       <p className="eyebrow">A searchable contact sheet</p>
@@ -313,30 +366,33 @@ function Hero({ total }: { total: number | null }) {
         photos of <span className="theme-name">street food</span>, each
         described by a person, with labels people checked.
       </p>
-      <div className="coming">
-        <p className="coming-title">Search is being built.</p>
-        <p className="coming-text">
-          Soon you will type what you want, add a photo that looks like it, or
-          ask a question and get an answer that cites its photos. Until then,
-          every frame is in the collection below.
-        </p>
-        <a className="button button-primary" href="#collection">
-          <Icon name="down" />
-          Browse the collection
-        </a>
-      </div>
-      <ul className="ways" aria-label="Three ways to search, coming soon">
+      <HomeSearch onSearch={onSearch} />
+      <ul className="ways" aria-label="Three ways to search; two are coming">
+        <li>
+          <a
+            className="way"
+            href={searchHref(exampleSearch)}
+            onClick={(event) => open(event, searchHref(exampleSearch))}
+          >
+            <span className="way-glyph">
+              <Icon name="words" />
+            </span>
+            <span className="way-kind">Words</span>
+            <span className="way-text">{exampleSearch}</span>
+          </a>
+        </li>
         {[
-          ["words", "Words", "noodle soup at a stall"],
           ["image", "Picture", "More like a photo you add"],
           ["ask", "Question", "Which stalls grill over charcoal?"],
         ].map(([icon = "", kind = "", text = ""]) => (
           <li key={kind}>
-            <span className="way">
+            <span className="way way-coming">
               <span className="way-glyph">
                 <Icon name={icon} />
               </span>
-              <span className="way-kind">{kind}</span>
+              <span className="way-kind">
+                {kind} <span className="visually-hidden">(coming)</span>
+              </span>
               <span className="way-text">{text}</span>
             </span>
           </li>
@@ -389,11 +445,14 @@ function ShowAll({ open }: { open: Open }) {
   );
 }
 
-const nextRange = (state: GalleryState) => {
+/** The next page's frame numbers, when a listing has `total` frames in all. */
+export const nextRange = (state: ListingState, total: number | undefined) => {
   const shown = state.photos.length;
-  const selected = state.filters.find((filter) => filter.slug === state.filter);
-  return range(shown + 1, Math.min(shown + 18, selected?.count ?? shown + 18));
+  return range(shown + 1, Math.min(shown + 18, total ?? shown + 18));
 };
+
+const selectedOf = (state: GalleryState) =>
+  state.filters.find((filter) => filter.slug === state.filter);
 
 /** The one sentence the gallery's live region says for its state, so a screen reader hears each page and each filter's result once. */
 export function announcement(state: GalleryState) {
@@ -405,13 +464,16 @@ export function announcement(state: GalleryState) {
       ? "The gallery has no filter by that name."
       : `The collection could not be loaded. ${failureText[state.failure ?? "server"]}`;
   }
-  if (state.more === "loading") return `Loading frames ${nextRange(state)}.`;
+  const total = selectedOf(state)?.count;
+  if (state.more === "loading") {
+    return `Loading frames ${nextRange(state, total)}.`;
+  }
   if (state.more === "failed") {
-    return `Frames ${nextRange(state)} did not load. ${failureText[state.moreFailure ?? "server"]}`;
+    return `Frames ${nextRange(state, total)} did not load. ${failureText[state.moreFailure ?? "server"]}`;
   }
   const shown = state.photos.length;
   if (shown === 0) return "No frames carry this label yet.";
-  const selected = state.filters.find((filter) => filter.slug === state.filter);
+  const selected = selectedOf(state);
   const of = selected ? ` of ${count(selected.count)}` : "";
   const name = selected && selected.slug !== "all" ? `${selected.name}: ` : "";
   const restart = state.restarted
@@ -420,10 +482,19 @@ export function announcement(state: GalleryState) {
   return `${restart}${name}${count(shown)}${of} frames shown.`;
 }
 
-function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
+/** What stands under a listing's frames: the button for the next page, its loading, its failure, or the end. */
+export function More({
+  state,
+  total,
+  reason,
+  onMore,
+}: {
+  state: ListingState;
+  total: number | undefined;
+  reason: string;
+  onMore: () => void;
+}) {
   const shown = state.photos.length;
-  const selected = state.filters.find((filter) => filter.slug === state.filter);
-  const nextTo = Math.min(shown + 18, selected?.count ?? shown + 18);
   if (!state.next) {
     return (
       <p className="end-note">
@@ -438,7 +509,7 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
       <>
         <p className="loading-line">
           <span className="spinner" aria-hidden="true" />
-          Loading frames {range(shown + 1, nextTo)}
+          Loading frames {nextRange(state, total)}
         </p>
         <Skeletons frames={6} />
       </>
@@ -449,8 +520,8 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
       <div className="notice more-failed">
         <Icon name="alert" />
         <p>
-          Frames {range(shown + 1, nextTo)} did not load.{" "}
-          {failureText[state.moreFailure ?? "server"]} The frames above stay.
+          Frames {nextRange(state, total)} did not load. {reason} The frames
+          above stay.
         </p>
         <button
           className="button button-secondary"
@@ -471,7 +542,7 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
         type="button"
         onClick={onMore}
       >
-        Show frames {range(shown + 1, nextTo)}
+        Show frames {nextRange(state, total)}
       </button>
     </div>
   );
@@ -480,24 +551,26 @@ function More({ state, onMore }: { state: GalleryState; onMore: () => void }) {
 export function GalleryView({
   state,
   open,
+  onSearch,
   onMore,
   onRetry,
   onBroken,
 }: {
   state: GalleryState;
   open: Open;
+  onSearch: (words: string) => void;
   onMore: () => void;
   onRetry: () => void;
   onBroken: (id: string) => void;
 }) {
-  const selected = state.filters.find((filter) => filter.slug === state.filter);
+  const selected = selectedOf(state);
   const total =
     state.filters.find((filter) => filter.slug === "all")?.count ?? null;
   const shown = state.photos.length;
   return (
     <>
       <section className="page hero" aria-labelledby="hero-title">
-        <Hero total={total} />
+        <Hero total={total} open={open} onSearch={onSearch} />
         <Strip frames={state.photos} />
       </section>
       <section
@@ -588,7 +661,12 @@ export function GalleryView({
           </ul>
         ) : null}
         {state.status === "ready" && shown > 0 ? (
-          <More state={state} onMore={onMore} />
+          <More
+            state={state}
+            total={selected?.count}
+            reason={failureText[state.moreFailure ?? "server"]}
+            onMore={onMore}
+          />
         ) : null}
       </section>
     </>

@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, browserGallery } from "./app/App";
+import { App, browserGallery, browserSearch } from "./app/App";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
@@ -9,6 +9,6 @@ if (!container) throw new Error("index.html has no #root element");
 
 createRoot(container).render(
   <StrictMode>
-    <App gallery={browserGallery()} />
+    <App gallery={browserGallery()} search={browserSearch()} />
   </StrictMode>,
 );

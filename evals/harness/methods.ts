@@ -1,4 +1,5 @@
 import { randomBaseline, wordOverlapBaseline } from "./baselines.ts";
+import { keywordSearch } from "./keyword.ts";
 import type { MethodFactory } from "./method.ts";
 
 /**
@@ -9,4 +10,5 @@ import type { MethodFactory } from "./method.ts";
 export const registeredMethods: readonly MethodFactory[] = [
   randomBaseline,
   wordOverlapBaseline,
+  keywordSearch,
 ];
