@@ -59,7 +59,7 @@ Two baselines and keyword search. Points out of 100, the mean and its 95% bootst
 | Random against its expected value         | 6 of 6 inside the interval                                                        | label queries, both parts               | [`results.md`](docs/evals/results.md)                            |
 | RAG checks                                | faithful fake 65 of 65, obedient fake 0 of 65                                     | 65 cases, both parts                    | [`evals/results/`](evals/results)                                |
 
-Beside the table, forty searches written and judged by another hand: 33 had a photo a person accepts in the first ten, 19 as the first; they tuned nothing ([QA log](docs/qa/entry-11-keyword-search.md#forty-searches-by-another-hand)). Not measured: search by meaning or picture, any answer from a language model, what real visitors type, and speed and cost on an account. The RAG row shows only that the checks can pass and can fail. [harness.md](docs/evals/harness.md#what-the-numbers-do-not-show) gives the limits and the smallest difference these set sizes can detect.
+Beside the table, forty searches written and judged by an agent, not by people: for 33 of them it accepted at least one of the first ten photos, for 19 the very first; they tuned nothing ([QA log](docs/qa/entry-11-keyword-search.md#forty-searches-by-an-agent)). Not measured: search by meaning or picture, any answer from a language model, what real visitors type, and speed and cost on an account. The RAG row shows only that the checks can pass and can fail. [harness.md](docs/evals/harness.md#what-the-numbers-do-not-show) gives the limits and the smallest difference these set sizes can detect.
 
 ## Decisions worth reading
 

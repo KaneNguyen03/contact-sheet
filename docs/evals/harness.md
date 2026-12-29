@@ -57,9 +57,9 @@ What holds by convention only:
   - every import but a sibling module, `node:sqlite` and `node:crypto`; so no file system, process, network or package, by any spelling (`require`, `import()`, `import x = require()`);
   - any import that names `golden/` (but `golden/text.ts`, the word-overlap baseline's stemmer and stop words, which holds no query), `data/`, a manifest or the vocabulary;
   - the globals that lead to them: `process`, `globalThis`, `fetch`, `eval`, `Function`, `import.meta` and the like, and `getBuiltinModule` or `constructor` on anything;
-  - a `node:sqlite` database on a file, by `new DatabaseSync(path)`, another name for it, the whole namespace, or an `ATTACH` written in the source.
+  - a `node:sqlite` database on a file, by `new DatabaseSync(path)`, an import of it under another name, the whole namespace, or an `ATTACH` written in the source.
   - `evals/harness/guard.test.ts` holds 24 bends that try, and follows every import from `evals/harness/methods.ts`: a method that reaches a module outside the list, or a package, fails the test, so a new method cannot stay unguarded.
-  - What it does not catch: an `ATTACH` put together from pieces, or code reached through a property computed at run time. Those are deliberate acts, not slips; a reviewer reads method modules for them.
+  - What it does not catch: `DatabaseSync` given another name after the import (`const Db = DatabaseSync`) or extended by a class, an `ATTACH` put together from pieces, the answers written into the method itself, or code reached through a property computed at run time. Those are deliberate acts, not slips; a reviewer reads method modules for them.
 - A method must not use the golden split: it must not compute from the public seed which part a photo's paraphrase query would fall in (see "Parts" above). The import and file-access guard above would not catch this, since it needs only a hash function and the seed published in `evals/golden/build.ts` and `build.json`. Entry 13's check below is the guard.
 
 ## Metrics

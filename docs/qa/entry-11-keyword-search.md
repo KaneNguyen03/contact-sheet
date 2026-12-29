@@ -49,15 +49,15 @@ Plan entry 11: keyword search over the photos' titles, captions and comments, it
 
 **What a search costs.** 4 rows read for each photo found, whatever the page, 1 when none is found, 0 when no word is searched. Over the 600 queries: 540 at the median, 6,952 at the ninetieth percentile, 12,016 at most. Shapes measured on the seeded database before the choice, median and most over 200 of the queries: with every word first, 833 and 14,815; with a materialised list, 997 and 17,773; as shipped, 664 and 11,848.
 
-## Forty searches by another hand
+## Forty searches by an agent
 
 An agent that saw only five contact sheets of 48 photos each, drawn at random from the collection, and neither the code nor the plan, wrote forty searches as visitors type them. It then judged the first ten photos of each by looking, and used the title or caption only where a picture could not settle it. They tuned nothing: the ranking was fixed before they were written, and has not changed since. The searches, their results and the verdicts are in [`entry-11/forty-searches.json`](entry-11/forty-searches.json).
 
-| Measure                                                 | Value                      |
-| ------------------------------------------------------- | -------------------------- |
-| Searches with a photo a person accepts in the first ten | 33 of 40                   |
-| Searches whose first photo is accepted                  | 19 of 40                   |
-| Photos accepted in the first ten, on average            | 3.7 (148 of the 376 shown) |
+| Measure                                                  | Value                      |
+| -------------------------------------------------------- | -------------------------- |
+| Searches with a photo the agent accepts in the first ten | 33 of 40                   |
+| Searches whose first photo is accepted                   | 19 of 40                   |
+| Photos accepted in the first ten, on average             | 3.7 (148 of the 376 shown) |
 
 What would annoy a visitor most, in the judge's words: a slip can empty a page ("dumplngs" finds nothing, although the collection holds dumplings); a whole sentence is answered by one of its words ("what can i eat that has no meat in it" returns mostly meat); a place mostly returns other places (one accepted photo each for Bangkok, Taiwan and Mexico City). Slips and whole sentences are what vectors (entry 12) and fusion (entry 13) are for; the same forty searches can be judged again after them.
 
@@ -151,13 +151,57 @@ Each was planted in the committed code, run against the check named, and removed
 - **A comment's weight.** Comments counting ten times a caption passed every test (101 of 101): no comment exists, so nothing ranks by one. Entry 26 brings comments; that entry needs a query whose answer is a comment.
 - **Weights changed in both places at once.** The Worker and the harness then still agree. Only the CI job `evals` sees it, because the committed results change; it was not shown here, since that run reads the test part again.
 - **A wrong mark in the match line** drawn from the right field: the checks hold that marks exist and, on one fixture title, where they are, not every caption's.
-- **A result a person would not accept.** The forty searches above are read by a person, not held by a check.
+- **A result a person would not accept.** The forty searches above were judged by an agent once, and no check holds them.
 
 ## The pages
 
 Eight pictures of the search from the built site on the real seed, light, 390 and 1,440 pixels: results for "grilled skewers at night", one word ("ramen"), nothing found ("snowboard") and a search that fails, in [`docs/design/screenshots/app/`](../design/screenshots/app/README.md#search-entry-11), credited beside them. Each was looked at. What they do not show of the mock-ups, and why, is in [front-end.md](../front-end.md#where-the-pages-differ-from-the-mock-ups).
 
-Browser checks: `qa/browser/checks.ts` has the group `search` (14 checks at each width), and the search pages stand in `access`, `reflow` and `pictures`. The whole run and its reference pictures are the CI job `browser` ([Gates](#gates)).
+Browser checks: `qa/browser/checks.ts` has the group `search` (16 checks at each width), and the search pages stand in `access`, `reflow` and `pictures`. The whole run and its reference pictures are the CI job `browser` ([Gates](#gates)).
+
+## The review of pull request 13
+
+[pullrequestreview-6544098001](https://github.com/KaneNguyen03/contact-sheet/pull/13#pullrequestreview-6544098001), pass with conditions. Each finding was reproduced on the shipped code first, over the 3,850 photos:
+
+| Search                                          | The page said                                      | So                                              |
+| ----------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- |
+| grilled, fried, tacos, cooking, baking, general | 245, 184, 110, 98, 13 and 2 photos "have the word" | 36, 112, 67, 53, 1 and 0 do                     |
+| 糖葫蘆, たこ, ข้าว, 오코노모야끼                 | "No title, caption or comment has the word"        | 1, 2, 2 and 1 do                                |
+| 寿司, ラーメン                                  | 1 photo "has the word", each                       | 5 and 41 do                                     |
+| sò, bê, tô, ăn, dò, cần, please, the "c" of C++ | "too common to search"                             | six are Vietnamese words; no photo has "please" |
+
+The tests were written then: 18 red on the shipped code, 34 green. The three bends the review left green are red now: a word typed twice searched twice, and a cursor of another search accepted, in `search.test.ts`; a new search that keeps the old scroll, in the browser check "a search made from a page scrolled down starts at the top of its own" (133 instead of 0, at 390 pixels).
+
+**The eval row did not move.** The full-text expression of each of the 600 golden queries, and the ranking statement, are byte for byte what they were before the change; `npm run evals` then wrote the committed files again without a difference.
+
+**Who reads `searchWords`:** the route and the harness's method (`words`, `any`), the tuning script (`words`, `ignored`), and through the route's answer the page (`words`, `ignored`). No golden query holds a word the new rule treats differently.
+
+**Every sentence of the search page that states a fact**, with the case that would make it false:
+
+| Sentence                                                                                                          | False when                                                                                            | Now                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "245 photos match “grilled”, counting “grill” and “grilling” too"                                                 | Said "have the word": when a photo was found by another form.                                         | Says what matched. The forms are read from the words marked in the frames shown, at most three, so no second search; other forms may be counted unseen |
+| "No title, caption or comment has the word “…”"                                                                   | The writing has no spaces, and a longer run holds the word                                            | Said only for writing with spaces; else "Nothing matches “…” as a whole word"                                                                          |
+| "Text such as Chinese, Japanese, Korean or Thai is not divided into words here: type the whole run of letters, …" | The table gets another tokenizer                                                                      | New                                                                                                                                                    |
+| "“the” and “and” are left out: everyday English words are not searched."                                          | Said "too common": for "please", "want", "sò", "c"                                                    | States the rule, true by the list; marks decide                                                                                                        |
+| "“c” is left out: a single letter is not searched."                                                               | Never: it is said of a to z only                                                                      | New                                                                                                                                                    |
+| "Not searched: “at”"                                                                                              | Never: it names what the engine was not given                                                         | Said when nothing is found too                                                                                                                         |
+| "Nothing in “…” is a word to search."                                                                             | Never: it is shown when the engine had no word                                                        | Unchanged                                                                                                                                              |
+| "No photos found for “…”.", "281 photos found for “…”; 18 shown."                                                 | The collection changed since the search                                                               | Unchanged; the title said "No photos for", which a run held in a longer one made false                                                                 |
+| "A slip in a word is not corrected."                                                                              | The engine learns to                                                                                  | Unchanged                                                                                                                                              |
+| "Title has “…”", "Caption has “…”"                                                                                | Never: they quote the photo's text                                                                    | Unchanged                                                                                                                                              |
+| "A comment matches"                                                                                               | Said "has one of the words": when it had another form                                                 | Mended before the first comment exists                                                                                                                 |
+| "All 22 frames are shown.", "The one frame is shown."                                                             | A photo was added or removed between two pages                                                        | A limit, for [entries 27 to 29](../data-model.md#what-later-entries-must-do)                                                                           |
+| "The next page could not go on from there, so the results start again."                                           | Said "The collection changed": when only the list of left-out words had, in a new version of the site | Mended                                                                                                                                                 |
+| "Fewer words find more."                                                                                          | Always, for a search that takes any word                                                              | Removed                                                                                                                                                |
+| "The collection and every photo’s page still work."                                                               | Offline, or when the database refuses every query                                                     | Removed; a failure now says "No answer came, so this does not say whether a photo matches."                                                            |
+| "The site could not be reached; you may be offline."                                                              | —                                                                                                     | Said "You seem to be offline.", also when the site was down                                                                                            |
+| "Something failed on the site’s side."                                                                            | —                                                                                                     | A failed later page blamed "the gallery" to the eye and "the search" to the ear                                                                        |
+| "The frames above stay."                                                                                          | Never: they are kept                                                                                  | Unchanged                                                                                                                                              |
+| "The words are looked up in each photo’s title, caption and comments."                                            | Never, removed comments aside                                                                         | Unchanged                                                                                                                                              |
+| "You are offline. What is on the page stays." (every page's banner, entry 6)                                      | The visitor then asks for something new: a search made offline replaces the frames                    | Left as it is, and named here                                                                                                                          |
+
+The box and the page now invite "a dish, an ingredient": of the forty searches, places had 3 of 40 photos accepted and colours none of 30.
 
 ## Gates
 
@@ -168,6 +212,6 @@ Browser checks: `qa/browser/checks.ts` has the group `search` (14 checks at each
 ## Not verified
 
 - Anything on a Cloudflare account: D1's own row counts and its speed for a full-text query. Everything here ran on the local `workerd` runtime.
-- That a visitor's search is found by what a person would accept, beyond the forty above: the golden queries are label names and paraphrases, and no log of real searches exists.
+- That a visitor's search is found by what a person would accept, or by the forty above, which an agent judged: the golden queries are label names and paraphrases, and no log of real searches exists.
 - A screen reader's voice: the live region's text and its count of regions are checked, not what a reader says.
 - Search under many visitors at once.
