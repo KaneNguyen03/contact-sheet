@@ -165,7 +165,26 @@ const scrollToFrame = (page: Send, index: number) =>
     `document.querySelectorAll('.sheet [id^=frame-]')[${index}].scrollIntoView({ block: 'center' })`,
   );
 
-async function mouse({ page, check }: Session, width: number) {
+async function slowPictures({ page, on }: Browser) {
+  await page("Fetch.enable", {
+    patterns: [
+      { urlPattern: "*thumb.jpg*", requestStage: "Request" },
+      { urlPattern: "*large.jpg*", requestStage: "Request" },
+    ],
+  });
+  on((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    setTimeout(() => {
+      void page("Fetch.continueRequest", {
+        requestId: event.params.requestId,
+      }).catch(() => undefined);
+    }, 600);
+  });
+}
+
+async function mouse(session: Session, width: number) {
+  const { page, check } = session;
+  await slowPictures(session);
   await size(page, width);
   await scheme(page, "light");
   await open(page, "/");
