@@ -1127,7 +1127,7 @@ async function access({ page, check }: Session, width: number) {
       );
       await settled(page);
       const answer = await axe(page);
-      const where = `${path.replace(/\//g, "_") || "_"}-${value}-${width}`;
+      const where = `${path.replace(/[^A-Za-z0-9-]+/g, "_")}-${value}-${width}`;
       keep(`axe/${where}.json`, JSON.stringify(answer, null, 2));
       await check(
         `${path} in the ${value} scheme has no axe violation`,
