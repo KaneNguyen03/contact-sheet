@@ -3,15 +3,22 @@ import { useSyncExternalStore, type MouseEvent } from "react";
 export type Route =
   | { readonly page: "gallery"; readonly filter: string }
   | { readonly page: "photo"; readonly id: string }
+  | { readonly page: "search"; readonly query: string }
   | { readonly page: "missing" };
 
 const photoPath = /^\/photo\/([0-9a-f]{16})$/;
 
-/** Reads the page an address names: the gallery, one photo, or none. */
+/** Reads the page an address names: the gallery, a search, one photo, or none. */
 export function routeOf(pathname: string, search: string): Route {
   if (pathname === "/") {
     const filter = new URLSearchParams(search).get("filter");
     return { page: "gallery", filter: filter || "all" };
+  }
+  if (pathname === "/search") {
+    return {
+      page: "search",
+      query: new URLSearchParams(search).get("q")?.trim() ?? "",
+    };
   }
   const photo = photoPath.exec(pathname);
   if (photo?.[1]) return { page: "photo", id: photo[1] };
@@ -21,9 +28,12 @@ export function routeOf(pathname: string, search: string): Route {
 export const galleryHref = (filter: string) =>
   filter === "all" ? "/" : `/?filter=${encodeURIComponent(filter)}`;
 
+export const searchHref = (query: string) =>
+  `/search?${new URLSearchParams({ q: query })}`;
+
 export const photoHref = (id: string) => `/photo/${id}`;
 
-/** What the gallery keeps in a history entry, so back, forward and a reload return to the same place. */
+/** What the gallery and a search keep in a history entry, so back, forward and a reload return to the same place. */
 export interface Place {
   readonly scrollY?: number;
   readonly pages?: number;

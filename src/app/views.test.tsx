@@ -50,6 +50,7 @@ const gallery = (state: GalleryState) =>
     <GalleryView
       state={state}
       open={open}
+      onSearch={nothing}
       onMore={nothing}
       onRetry={nothing}
       onBroken={nothing}
@@ -102,7 +103,7 @@ const count = (html: string, pattern: RegExp) =>
   (html.match(pattern) ?? []).length;
 
 describe("the gallery's markup", () => {
-  it("has one h1, the count from the API, and no box that takes words", () => {
+  it("has one h1, the count from the API, a box for words, and no way that does not work yet drawn as one that does", () => {
     const html = gallery(ready(frames, "c1"));
     expect(count(html, /<h1\b/g)).toBe(1);
     expect(html).toContain('<span class="total">3,850</span> photos of');
@@ -112,8 +113,19 @@ describe("the gallery's markup", () => {
       '<span class="total total-pending" aria-hidden="true">0,000</span> photos of',
     );
     expect(html).not.toContain("4,000");
-    expect(html).not.toMatch(/<input|<form|<textarea/u);
-    expect(html).toContain("Search is being built.");
+    expect(count(html, /<form /g)).toBe(1);
+    expect(count(html, /<input /g)).toBe(1);
+    expect(html).toMatch(
+      /<form class="composer" role="search" action="\/search" method="get">/u,
+    );
+    expect(html).toMatch(
+      /<input type="search" maxLength="200"[^>]* name="q"/iu,
+    );
+    expect(html).not.toMatch(/type="file"|Add a photo/u);
+    expect(html).toContain(
+      '<a class="way" href="/search?q=noodle+soup+at+a+stall">',
+    );
+    expect(count(html, /<span class="way way-coming">/g)).toBe(2);
   });
 
   it("gives every frame its size before it loads, loads the first row at once and the rest lazily", () => {
@@ -173,6 +185,7 @@ describe("the gallery's markup", () => {
         <GalleryView
           state={ready(frames, "c1")}
           open={open}
+          onSearch={nothing}
           onMore={nothing}
           onRetry={nothing}
           onBroken={nothing}
@@ -186,7 +199,7 @@ describe("the gallery's markup", () => {
     expect(
       inside.filter(
         (href) =>
-          !/^(\/|\/\?filter=[a-z-]+|\/photo\/[0-9a-f]{16}|#main|#collection|#i-[a-z-]+)$/u.test(
+          !/^(\/|\/\?filter=[a-z-]+|\/search\?q=[a-z+]+|\/photo\/[0-9a-f]{16}|#main|#collection|#i-[a-z-]+)$/u.test(
             href,
           ),
       ),

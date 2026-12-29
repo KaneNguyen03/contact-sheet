@@ -284,6 +284,7 @@ input {
 .way {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3);
@@ -886,34 +887,103 @@ h1:focus-visible {
   visibility: hidden;
 }
 
-.coming {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  justify-items: start;
-  margin-block-start: var(--space-5);
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: var(--line-mark) dashed var(--color-line-strong);
-  border-radius: var(--radius-lg);
-}
-
-.coming-title {
-  font-weight: var(--weight-semibold);
-}
-
-.coming-text {
-  max-inline-size: var(--size-measure);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  color: var(--color-ink-muted);
-}
-
-.ways .way {
+.way-coming {
   cursor: default;
   background: transparent;
   border-style: dashed;
   box-shadow: none;
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: var(--line-hair) solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+
+.composer:focus-within {
+  border-color: var(--color-ink);
+}
+
+.composer:has(input:focus-visible) {
+  outline: var(--line-focus) solid var(--color-ink);
+  outline-offset: var(--line-mark);
+}
+
+.composer-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.composer-field input {
+  inline-size: 100%;
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-2);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-md);
+  outline: none;
+}
+
+.composer-field input::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.composer-submit-label {
+  position: absolute;
+  inline-size: var(--line-hair);
+  block-size: var(--line-hair);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.composer-hint {
+  margin-block-start: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+.hero-search {
+  margin-block-start: var(--space-5);
+}
+
+.results-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-5) var(--space-4);
+}
+
+.results-title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-snug);
+}
+
+.match-detail {
+  margin-block-start: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--color-ink-muted);
+}
+
+mark {
+  padding-inline: 0;
+  border-radius: var(--radius-frame);
+  background: var(--color-accent-tint);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+.error-mark {
+  color: var(--color-accent-ink);
 }
 
 .offline-banner {
@@ -1002,12 +1072,15 @@ h1:focus-visible {
 .photo-credit,
 .facts,
 .frame-tag,
+.match-detail,
+.results-title,
+.results-head .section-meta,
+.state-panel,
 .not-found-title {
   overflow-wrap: anywhere;
 }
 
 .hero-title,
-.coming,
 .way,
 .not-found {
   overflow-wrap: break-word;
@@ -1019,6 +1092,13 @@ h1:focus-visible {
   }
   .sheet {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .composer-submit-label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
   }
 }
 

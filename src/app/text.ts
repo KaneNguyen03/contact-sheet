@@ -33,6 +33,9 @@ export function describe(caption: string) {
 export const frameNumber = (index: number) =>
   String(index + 1).padStart(3, "0");
 
+/** The most characters a search holds; the API refuses more, and `text.test.ts` holds this to its limit. */
+export const longestSearch = 200;
+
 export const count = (value: number) => value.toLocaleString("en-US");
 
 /** A photo's heading and page title: its title on the credit line, or "Untitled photo". */

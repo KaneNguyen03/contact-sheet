@@ -9,22 +9,29 @@ import {
 } from "react";
 import { ask, photoUrl, type Photo } from "./api";
 import { createGallery, type Gallery } from "./gallery";
+import type { Listing, ListingState } from "./listing";
 import {
   follow,
   keepPlace,
   keepScroll,
+  navigate,
   placeHere,
   routeOf,
+  searchHref,
   useAddress,
+  type Place,
   type Route,
 } from "./route";
+import { createSearch, type Search } from "./search";
+import { SearchView } from "./search-view";
 import {
   focusAfterMore,
-  galleryLanding,
   galleryTitle,
+  landingOf,
   linkAction,
   pagesToKeep,
   photoTitle,
+  searchTitle,
   type PhotoState,
 } from "./shell";
 import { pageTitle } from "./text";
@@ -61,39 +68,39 @@ const focusHeading = () => {
     ?.focus({ preventScroll: true });
 };
 
-function GalleryPage({
-  gallery,
-  filter,
-  open,
-}: {
-  gallery: Gallery;
-  filter: string;
-  open: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
-}) {
+type OpenLink = (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
+
+function useListingAndItsPlace<Kept extends object>(
+  listing: Listing<Kept>,
+  key: string,
+  keyOf: (state: ListingState & Kept) => string,
+  landing: string,
+) {
   const state = useSyncExternalStore(
-    gallery.subscribe,
-    gallery.snapshot,
-    gallery.snapshot,
+    listing.subscribe,
+    listing.snapshot,
+    listing.snapshot,
   );
-  const place = useRef(placeHere());
-  const restored = useRef(false);
+  const place = useRef<Place>({});
+  const landed = useRef<string | null>(null);
   const asked = useRef<number | null>(null);
+  const shown = keyOf(state) === key;
+
+  useLayoutEffect(() => {
+    place.current = placeHere();
+  }, [landing]);
 
   useEffect(() => {
-    void gallery.show(filter, placeHere().pages ?? 1);
-  }, [gallery, filter]);
+    if (key) void listing.show(key, placeHere().pages ?? 1);
+  }, [listing, key]);
 
   useEffect(() => keepScroll(), []);
 
   useEffect(() => {
-    if (state.status === "ready" && state.filter === filter) {
+    if (state.status === "ready" && shown) {
       keepPlace({ pages: pagesToKeep(state, placeHere().pages) });
     }
-  }, [state, filter]);
-
-  useEffect(() => {
-    document.title = galleryTitle(state, filter);
-  }, [state, filter]);
+  }, [state, shown]);
 
   useEffect(() => {
     if (asked.current === null || state.more === "loading") return;
@@ -103,37 +110,102 @@ function GalleryPage({
   }, [state]);
 
   useLayoutEffect(() => {
-    if (restored.current || state.filter !== filter) return;
-    if (state.status !== "ready" && state.status !== "failed") return;
-    restored.current = true;
-    const landing = galleryLanding(place.current, arrived);
-    if (landing.scrollY !== undefined) window.scrollTo(0, landing.scrollY);
-    const frame = landing.frame ? document.getElementById(landing.frame) : null;
-    if (frame) frame.focus({ preventScroll: true });
-    else if (landing.heading) focusHeading();
-  }, [state.status, state.filter, filter]);
+    if (landed.current === landing) return;
+    if (
+      key &&
+      (!shown || (state.status !== "ready" && state.status !== "failed"))
+    )
+      return;
+    const reached = landed.current === null && arrived;
+    landed.current = landing;
+    const { scrollY, frame, heading } = landingOf(place.current, reached);
+    if (scrollY !== undefined) window.scrollTo(0, scrollY);
+    const target = frame ? document.getElementById(frame) : null;
+    if (target) target.focus({ preventScroll: true });
+    else if (heading) focusHeading();
+  }, [landing, key, shown, state.status]);
+
+  return {
+    state,
+    onMore: () => {
+      asked.current = state.photos.length;
+      void listing.more();
+    },
+    onRetry: () => void listing.retry(),
+    onBroken: (id: string) => void listing.repair(id),
+  };
+}
+
+function GalleryPage({
+  gallery,
+  filter,
+  open,
+  onSearch,
+}: {
+  gallery: Gallery;
+  filter: string;
+  open: OpenLink;
+  onSearch: (words: string) => void;
+}) {
+  const { state, onMore, onRetry, onBroken } = useListingAndItsPlace(
+    gallery,
+    filter,
+    (each) => each.filter,
+    "gallery",
+  );
+
+  useEffect(() => {
+    document.title = galleryTitle(state, filter);
+  }, [state, filter]);
 
   return (
     <GalleryView
       state={state}
       open={open}
-      onMore={() => {
-        asked.current = state.photos.length;
-        void gallery.more();
-      }}
-      onRetry={() => void gallery.retry()}
-      onBroken={(id) => void gallery.repair(id)}
+      onSearch={onSearch}
+      onMore={onMore}
+      onRetry={onRetry}
+      onBroken={onBroken}
     />
   );
 }
 
-function PhotoPage({
-  id,
+function SearchPage({
+  search,
+  query,
   open,
+  onSearch,
 }: {
-  id: string;
-  open: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
+  search: Search;
+  query: string;
+  open: OpenLink;
+  onSearch: (words: string) => void;
 }) {
+  const { state, onMore, onRetry, onBroken } = useListingAndItsPlace(
+    search,
+    query,
+    (each) => each.query,
+    `search:${query}`,
+  );
+
+  useEffect(() => {
+    document.title = searchTitle(query);
+  }, [query]);
+
+  return (
+    <SearchView
+      query={query}
+      state={state}
+      open={open}
+      onSearch={onSearch}
+      onMore={onMore}
+      onRetry={onRetry}
+      onBroken={onBroken}
+    />
+  );
+}
+
+function PhotoPage({ id, open }: { id: string; open: OpenLink }) {
   const [state, setState] = useState<PhotoState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const repaired = useRef(false);
@@ -209,11 +281,7 @@ function PhotoPage({
   );
 }
 
-function Missing({
-  open,
-}: {
-  open: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
-}) {
+function Missing({ open }: { open: OpenLink }) {
   useEffect(() => {
     document.title = pageTitle("Not found");
     if (arrived) focusHeading();
@@ -221,15 +289,14 @@ function Missing({
   return <NotFoundView photo={false} open={open} />;
 }
 
-const keyOf = (route: Route) =>
-  route.page === "gallery"
-    ? `gallery:${route.filter}`
-    : route.page === "photo"
-      ? `photo:${route.id}`
-      : "missing";
+const keyOf = (route: Route) => {
+  if (route.page === "gallery") return `gallery:${route.filter}`;
+  if (route.page === "photo") return `photo:${route.id}`;
+  return route.page;
+};
 
 /** The application: one shell, and the page its address names. */
-export function App({ gallery }: { gallery: Gallery }) {
+export function App({ gallery, search }: { gallery: Gallery; search: Search }) {
   const address = useAddress();
   const url = new URL(address, "http://contact-sheet.invalid");
   const route = routeOf(url.pathname, url.search);
@@ -267,6 +334,19 @@ export function App({ gallery }: { gallery: Gallery }) {
     [route],
   );
 
+  const onSearch = useCallback(
+    (words: string) => {
+      if (route.page === "search" && route.query === words) {
+        if (search.snapshot().status === "failed") void search.retry();
+        return;
+      }
+      arrived = true;
+      navigate(searchHref(words));
+      window.scrollTo(0, 0);
+    },
+    [route, search],
+  );
+
   return (
     <Shell page={route.page} online={online} open={open}>
       {route.page === "gallery" ? (
@@ -275,6 +355,15 @@ export function App({ gallery }: { gallery: Gallery }) {
           gallery={gallery}
           filter={route.filter}
           open={open}
+          onSearch={onSearch}
+        />
+      ) : route.page === "search" ? (
+        <SearchPage
+          key="search"
+          search={search}
+          query={route.query}
+          open={open}
+          onSearch={onSearch}
         />
       ) : route.page === "photo" ? (
         <PhotoPage key={key} id={route.id} open={open} />
@@ -287,3 +376,6 @@ export function App({ gallery }: { gallery: Gallery }) {
 
 export const browserGallery = () =>
   createGallery((url, init) => fetch(url, init));
+
+export const browserSearch = () =>
+  createSearch((url, init) => fetch(url, init));

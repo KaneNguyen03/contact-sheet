@@ -34,6 +34,13 @@ interface GalleryPage {
   readonly next: string | null;
 }
 
+interface Found {
+  readonly words: readonly string[];
+  readonly total: number;
+  readonly photos: readonly Frame[];
+  readonly next: string | null;
+}
+
 interface Photo {
   readonly attribution: {
     readonly landingUrl: string;
@@ -95,6 +102,26 @@ if (
   );
 }
 
+const searched = (words: string, cursor = "") =>
+  api<Found>(
+    `/api/search?${new URLSearchParams({ q: words, ...(cursor ? { cursor } : {}) })}`,
+  );
+const wide = "food in the background";
+const narrow = "kabobs";
+const lost = "snowboard";
+const wideFound = await searched(wide);
+const narrowFound = await searched(narrow);
+if (
+  !wideFound.next ||
+  narrowFound.total < 2 ||
+  narrowFound.next ||
+  (await searched(lost)).total !== 0
+) {
+  throw new Error(
+    `The browser seed must give "${wide}" two pages, "${narrow}" two or more photos on one page and "${lost}" none; it gives ${wideFound.total}, ${narrowFound.total} and ${(await searched(lost)).total}.`,
+  );
+}
+
 async function session(
   group: string,
   planned: number,
@@ -135,13 +162,18 @@ async function session(
     for (const line of browser.heard.troubles) {
       const named = provoked.find((each) => each.trouble.test(line));
       if (named)
-        console.log(`READ ${group}: "${named.check}" provoked ${line}`);
+        console.log(
+          `READ ${group}: "${named.check}" provoked ${line.slice(0, 200)}`,
+        );
       else unnamed.push(line);
     }
     await report(
       "no console error, exception, failed request or request to another origin that no check provoked",
       unnamed.length === 0,
-      unnamed.slice(0, 4).join(" | "),
+      unnamed
+        .slice(0, 4)
+        .map((line) => line.slice(0, 200))
+        .join(" | "),
     );
     if (failures) {
       keep(`logs/${group}/console.txt`, browser.heard.console.join("\n"));
@@ -211,6 +243,26 @@ const firstIds = async (filter: string) =>
 
 const chip = (filter: Filter) =>
   `[...document.querySelectorAll('.filters a')].find((a) => a.textContent.startsWith(${JSON.stringify(filter.name)}))`;
+
+const box = "document.querySelector('.composer input')";
+const resultsSay = (page: Send) =>
+  evaluate<string>(
+    page,
+    "document.querySelector('.results [role=status]')?.textContent",
+  );
+const type = async (page: Send, words: string) => {
+  await evaluate(page, `(${box}.focus(), ${box}.select())`);
+  await page("Input.insertText", { text: words });
+};
+const foundIds = (page: Send) =>
+  evaluate<string[]>(
+    page,
+    "[...document.querySelectorAll('.results .sheet [id^=frame-]')].map((frame) => frame.id.slice(6))",
+  );
+const address = (words: string) =>
+  `/search?${new URLSearchParams({ q: words })}`;
+const showsResults = (words: string, count: number) =>
+  `location.pathname + location.search === ${JSON.stringify(address(words))} && document.querySelectorAll('.results .sheet [id^=frame-]').length === ${count}`;
 
 const scrollY = (page: Send) => evaluate<number>(page, "Math.round(scrollY)");
 
@@ -771,6 +823,260 @@ async function network({ page, on, check, provokes }: Session, width: number) {
   );
 }
 
+async function search({ page, on, check, provokes }: Session, width: number) {
+  const asked: string[] = [];
+  let failing = false;
+  await page("Fetch.enable", {
+    patterns: [{ urlPattern: "*/api/search*", requestStage: "Request" }],
+  });
+  on((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    const requestId = event.params.requestId;
+    asked.push(String((event.params.request as { url: string }).url));
+    void (
+      failing
+        ? failWith(page, requestId, 500)
+        : page("Fetch.continueRequest", { requestId })
+    ).catch(() => undefined);
+  });
+  await size(page, width);
+  await scheme(page, "light");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  for (const letter of narrow) {
+    await evaluate(page, `${box}.focus()`);
+    await page("Input.insertText", { text: letter });
+  }
+  await sleep(500);
+  const whileTyping = asked.length;
+  await press(page, "Enter");
+  const firstPage = narrowFound.photos.map((photo) => photo.id);
+  await check(
+    "typing asks for nothing; Enter in the home page's box asks once and shows the results as frames, focus on their title",
+    whileTyping === 0 &&
+      (await until(
+        page,
+        `${showsResults(narrow, narrowFound.total)} && document.activeElement?.id === 'results-title'`,
+      )) &&
+      asked.length === 1 &&
+      JSON.stringify(await foundIds(page)) === JSON.stringify(firstPage),
+    `${whileTyping} asked while typing, ${asked.length} in all, focus ${await active(page)}`,
+  );
+  await check(
+    "the page and its title name the words, and the live region says how many were found",
+    (await evaluate(page, "document.title")) ===
+      `“${narrow}” · Contact Sheet` &&
+      (await evaluate(
+        page,
+        "document.querySelector('.results-title').textContent",
+      )) === `“${narrow}”` &&
+      (await resultsSay(page)) ===
+        `${narrowFound.total} photos found for “${narrow}”; ${narrowFound.total} shown.`,
+    await resultsSay(page),
+  );
+  await check(
+    "each result says where its words are, with the words marked",
+    await evaluate<boolean>(
+      page,
+      "[...document.querySelectorAll('.results .frame')].every((frame) => !!frame.querySelector('.match-detail mark')?.textContent)",
+    ),
+  );
+  await type(page, wide);
+  await press(page, "Enter");
+  const wideFirst = await until(page, showsResults(wide, 18));
+  await check(
+    "a search from the page's own box keeps focus in the box, and the live region says the new result",
+    wideFirst &&
+      (await evaluate<boolean>(page, `document.activeElement === ${box}`)) &&
+      (await until(
+        page,
+        `document.querySelector('.results [role=status]').textContent === ${JSON.stringify(`${wideFound.total} photos found for “${wide}”; 18 shown.`)}`,
+      )),
+    await resultsSay(page),
+  );
+  await evaluate(page, "document.querySelector('.more button').click()");
+  const wideAll = await until(page, showsResults(wide, wideFound.total));
+  const everyId = await foundIds(page);
+  await check(
+    "Show frames adds the next page, each photo once, and the end says every photo found is shown",
+    wideAll &&
+      new Set(everyId).size === wideFound.total &&
+      JSON.stringify(everyId.slice(0, 18)) ===
+        JSON.stringify(wideFound.photos.map((photo) => photo.id)) &&
+      (await evaluate(
+        page,
+        "document.querySelector('.end-note')?.textContent",
+      )) === `All ${wideFound.total} frames are shown.`,
+    `${everyId.length} of ${wideFound.total}`,
+  );
+  await evaluate(
+    page,
+    `document.getElementById('frame-${everyId[wideFound.total - 2]}').scrollIntoView({ block: 'center' })`,
+  );
+  await waitFor(page, placeKept);
+  const savedY = await scrollY(page);
+  await page("Page.reload", {});
+  await check(
+    "a reload keeps the words, the pages and the place",
+    (await until(
+      page,
+      `${showsResults(wide, wideFound.total)} && Math.abs(scrollY - ${savedY}) <= 2`,
+    )) && (await evaluate(page, `${box}.value`)) === wide,
+    `scroll ${savedY} -> ${await scrollY(page)}`,
+  );
+  await evaluate(page, "history.back()");
+  const earlier = await until(
+    page,
+    `${showsResults(narrow, narrowFound.total)} && ${box}.value === ${JSON.stringify(narrow)}`,
+  );
+  await evaluate(page, "history.forward()");
+  await check(
+    "back returns to the earlier words and forward to the later ones, place kept",
+    earlier &&
+      (await until(
+        page,
+        `${showsResults(wide, wideFound.total)} && ${box}.value === ${JSON.stringify(wide)} && Math.abs(scrollY - ${savedY}) <= 2`,
+      )),
+    `scroll ${await scrollY(page)}`,
+  );
+  await type(page, lost);
+  await press(page, "Enter");
+  await check(
+    "nothing found names the words and offers ways on, and does not look like a failure",
+    (await until(
+      page,
+      `document.querySelector('.results .panel-title')?.textContent === 'No photos for “${lost}”.' && document.querySelectorAll('.results .sheet').length === 0`,
+    )) &&
+      (await resultsSay(page)) === `No photos found for “${lost}”.` &&
+      (await evaluate(
+        page,
+        "document.querySelector('.results .panel a')?.getAttribute('href')",
+      )) === "/" &&
+      (
+        await evaluate<string>(
+          page,
+          "document.querySelector('.results .panel').textContent",
+        )
+      ).includes(`the word “${lost}”`),
+    await resultsSay(page),
+  );
+  await evaluate(
+    page,
+    "[...document.querySelectorAll('.results .panel button')].find((button) => button.textContent === 'Clear the words').click()",
+  );
+  const before = asked.length;
+  await press(page, "Enter");
+  await sleep(300);
+  await check(
+    "Clear the words empties the box and puts focus in it, and an empty box searches for nothing",
+    (await evaluate<boolean>(
+      page,
+      `document.activeElement === ${box} && ${box}.value === ''`,
+    )) &&
+      asked.length === before &&
+      (await evaluate(page, "location.search")) === `?q=${lost}`,
+  );
+  await open(page, address("the and of"));
+  await check(
+    "a search of common words only says that no word was searched",
+    await until(
+      page,
+      "document.querySelector('.results .panel-title')?.textContent === 'Nothing in “the and of” is a word to search.'",
+    ),
+    await resultsSay(page),
+  );
+  const markup = '"><img src=x onerror=alert(1)> phở* NEAR(';
+  await open(page, address(markup));
+  await check(
+    "markup and search syntax typed as words stay words",
+    (await until(
+      page,
+      "!!document.querySelector('.results [role=status]')?.textContent.startsWith('Nothing') || !!document.querySelector('.results .sheet') || !!document.querySelector('.results .panel')",
+    )) &&
+      (await evaluate<string>(
+        page,
+        "document.querySelector('.results-title').textContent",
+      )) === `“${markup}”` &&
+      (await evaluate<number>(
+        page,
+        "document.querySelectorAll('.results-head img, .results .panel img').length",
+      )) === 0 &&
+      !(await resultsSay(page)).includes("did not work"),
+    await resultsSay(page),
+  );
+  const tooLong =
+    "an address with 5,000 characters says the search is too long";
+  provokes(tooLong, /^status 400 GET \S+\/api\/search\?q=x{5000}$/);
+  await open(page, address("x".repeat(5_000)));
+  await check(
+    tooLong,
+    await until(
+      page,
+      "document.querySelector('.results .panel-title')?.textContent === 'This search is too long.'",
+    ),
+    (await resultsSay(page)).slice(0, 80),
+  );
+  const fails =
+    "a search that fails says so, never as nothing found, and Try again brings the results";
+  provokes(fails, /^status 500 GET \S+\/api\/search\?q=/);
+  failing = true;
+  await open(page, address(narrow));
+  const failed = await until(
+    page,
+    "document.querySelector('.results .panel-title')?.textContent === 'The search did not work.'",
+  );
+  const failedSays = await resultsSay(page);
+  const failedText = await evaluate<string>(
+    page,
+    "document.querySelector('.results').textContent",
+  );
+  failing = false;
+  await evaluate(
+    page,
+    "document.querySelector('.results .panel .button-primary').click()",
+  );
+  await check(
+    fails,
+    failed &&
+      failedSays.startsWith(`The search for “${narrow}” did not work.`) &&
+      !failedText.includes("No photos") &&
+      (await until(page, showsResults(narrow, narrowFound.total))),
+    failedSays,
+  );
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  let tabs = 0;
+  while (
+    tabs < 20 &&
+    !(await evaluate<boolean>(page, `document.activeElement === ${box}`))
+  ) {
+    await press(page, "Tab");
+    tabs += 1;
+  }
+  await page("Input.insertText", { text: narrow });
+  await press(page, "Enter");
+  await until(page, showsResults(narrow, narrowFound.total));
+  const toFrame = await tabUntil(page, "frame-", 10);
+  const frame = await evaluate<string>(page, "document.activeElement.id");
+  await press(page, "Enter");
+  const photoOpened = await until(
+    page,
+    `location.pathname === '/photo/${frame.slice(6)}' && document.activeElement?.tagName === 'H1'`,
+  );
+  await evaluate(page, "history.back()");
+  await check(
+    "by keyboard alone: Tab to the box, type, Enter, Tab to a result, Enter opens it, back returns to it",
+    tabs < 20 &&
+      toFrame < 10 &&
+      photoOpened &&
+      (await until(
+        page,
+        `${showsResults(narrow, narrowFound.total)} && document.activeElement?.id === '${frame}'`,
+      )),
+    `${tabs} presses to the box, ${toFrame} to the first result`,
+  );
+}
+
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
@@ -807,7 +1113,13 @@ async function access({ page, check }: Session, width: number) {
   await size(page, width);
   for (const value of ["light", "dark"] as const) {
     await scheme(page, value);
-    for (const path of ["/", `/photo/${square}`, "/nothing-here"]) {
+    for (const path of [
+      "/",
+      `/photo/${square}`,
+      "/nothing-here",
+      address(narrow),
+      address(lost),
+    ]) {
       await open(page, path);
       await waitFor(
         page,
@@ -829,7 +1141,13 @@ async function access({ page, check }: Session, width: number) {
     }
   }
   await scheme(page, "light");
-  for (const path of ["/", `/photo/${square}`, "/nothing-here"]) {
+  for (const path of [
+    "/",
+    `/photo/${square}`,
+    "/nothing-here",
+    address(narrow),
+    address(lost),
+  ]) {
     await open(page, path);
     await waitFor(
       page,
@@ -839,7 +1157,7 @@ async function access({ page, check }: Session, width: number) {
     );
     const targets = await evaluate<{ measured: number; small: string[] }>(
       page,
-      "(() => { const all = [...document.querySelectorAll('button, .button, .chip, .nav a, .crumbs a, .sheet a, .wordmark, .footer-nav a')].filter((el) => el.getClientRects().length > 0); return { measured: all.length, small: all.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((el) => el.outerHTML.slice(0, 60)) }; })()",
+      "(() => { const all = [...document.querySelectorAll('button, .button, input, .chip, .nav a, .crumbs a, .sheet a, .way[href], .wordmark, .footer-nav a')].filter((el) => el.getClientRects().length > 0); return { measured: all.length, small: all.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((el) => el.outerHTML.slice(0, 60)) }; })()",
     );
     await check(
       `every control on ${path} is at least 24 by 24 pixels`,
@@ -855,7 +1173,7 @@ async function access({ page, check }: Session, width: number) {
   );
   const tabbable = await evaluate<number>(
     page,
-    "[...document.querySelectorAll('a[href], button, [tabindex=\"0\"]')].filter((el) => !el.closest('[aria-hidden=true]') && el.getClientRects().length > 0).length",
+    "[...document.querySelectorAll('a[href], button, input, [tabindex=\"0\"]')].filter((el) => !el.closest('[aria-hidden=true]') && el.getClientRects().length > 0).length",
   );
   for (let n = 0; n < tabbable; n += 1) await press(page, "Tab");
   const order = await evaluate<{ seen: number; wrong: string[] }>(
@@ -949,6 +1267,9 @@ async function reflow({ page, check }: Session) {
       `/photo/${square}`,
       `/photo/${tall}`,
       "/nothing-here",
+      address(wide),
+      address(lost),
+      address("x".repeat(200)),
     ]) {
       await open(page, path);
       await waitFor(
@@ -957,7 +1278,7 @@ async function reflow({ page, check }: Session) {
           ? `${frames} === ${shown}`
           : path.startsWith("/photo/")
             ? "!!document.querySelector('.photo-figure img')?.complete"
-            : "!!document.querySelector('main h1')",
+            : "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
       );
       await evaluate(page, "document.documentElement.style.fontSize = '200%'");
       await evaluate(
@@ -969,7 +1290,7 @@ async function reflow({ page, check }: Session) {
         "document.documentElement.scrollWidth - document.documentElement.clientWidth",
       );
       await check(
-        `no sideways scroll at ${width} px with text at 200 %, ${path}`,
+        `no sideways scroll at ${width} px with text at 200 %, ${path.length > 60 ? `${path.slice(0, 20)}… (${path.length} characters)` : path}`,
         sideways <= 0,
         `${sideways} px`,
       );
@@ -1091,6 +1412,21 @@ const shots: readonly Shot[] = [
   { name: "not-found-390", path: "/nothing-here", width: 390 },
   { name: "photo-missing-1440", path: "/photo/ffffffffffffffff", width: 1440 },
   { name: "gallery-failed-1440", path: "/", width: 1440, failing: true },
+  { name: "search-390", path: address(narrow), width: 390 },
+  { name: "search-1440", path: address(wide), width: 1440 },
+  {
+    name: "search-1440-dark",
+    path: address(wide),
+    width: 1440,
+    dark: true,
+  },
+  { name: "search-nothing-390", path: address(lost), width: 390 },
+  {
+    name: "search-failed-1440",
+    path: address(narrow),
+    width: 1440,
+    failing: true,
+  },
 ];
 
 const channelMovesMoreThan = 40;
@@ -1167,6 +1503,10 @@ async function looks({ page, on, check, provokes }: Session) {
     /^status 500 GET \S+\/api\/photos$/,
   );
   provokes(
+    "the search-failed-1440 picture matches the committed one",
+    /^status 500 GET \S+\/api\/search\?q=/,
+  );
+  provokes(
     "the photo-missing-1440 picture matches the committed one",
     /^status 404 GET \S+\/api\/photos\/ffffffffffffffff$/,
   );
@@ -1175,6 +1515,7 @@ async function looks({ page, on, check, provokes }: Session) {
     patterns: [
       { urlPattern: "*/api/photos?*", requestStage: "Request" },
       { urlPattern: "*/api/photos", requestStage: "Request" },
+      { urlPattern: "*/api/search?*", requestStage: "Request" },
     ],
   });
   on((event) => {
@@ -1230,10 +1571,14 @@ const groups: Record<string, () => Promise<void>> = {
   },
   access: async () => {
     for (const width of [390, 1440])
-      await session(`access-${width}`, 11, (s) => access(s, width));
+      await session(`access-${width}`, 17, (s) => access(s, width));
     await session("axe-planted", 7, axePlanted);
   },
-  reflow: () => session("reflow", 12, reflow),
+  search: async () => {
+    for (const width of [390, 1440])
+      await session(`search-${width}`, 14, (s) => search(s, width));
+  },
+  reflow: () => session("reflow", 21, reflow),
   attacks: () => session("attacks", 8, attacks),
   pictures: () => session("pictures", shots.length, looks),
 };
