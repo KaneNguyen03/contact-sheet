@@ -70,7 +70,7 @@ export async function launch(): Promise<Browser> {
       const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
       if (match?.[1]) resolve(match[1]);
     });
-    setTimeout(() => reject(new Error("Chrome did not start")), 60_000);
+    setTimeout(() => reject(new Error("Chrome did not start")), 60_000).unref();
   });
   const socket = new WebSocket(address);
   await new Promise((resolve) =>
@@ -117,7 +117,7 @@ export async function launch(): Promise<Browser> {
       setTimeout(() => {
         if (!pending.delete(asked)) return;
         reject(new Error(`${method} had no answer in 20 s`));
-      }, 20_000);
+      }, 20_000).unref();
     });
   const { targetId } = await send("Target.createTarget", {
     url: "about:blank",
