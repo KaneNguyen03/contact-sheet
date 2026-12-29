@@ -83,6 +83,7 @@ export interface SeedOptions {
   readonly photosPerBatch?: number;
   readonly afterBatch?: () => Promise<void>;
   readonly opening?: readonly string[];
+  readonly tagsAmong?: readonly SeedPhoto[];
 }
 
 export interface SeedReport {
@@ -423,7 +424,7 @@ export async function seed(
     report.removed += ids.length;
   }
 
-  const tags = tagsOf(entries.map((entry) => entry.photo));
+  const tags = tagsOf(options.tagsAmong ?? entries.map((entry) => entry.photo));
   const opening = options.opening ?? openingFrames;
   const placed = (entry: SeedEntry) =>
     placeOf(entry.photo.tier, entry.photo.id, opening);

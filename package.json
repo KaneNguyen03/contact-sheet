@@ -11,6 +11,8 @@
     "test": "vitest run",
     "ingest": "node ingest/cli.ts",
     "seed": "WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false wrangler d1 migrations apply DB --local && WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false node seed/cli.ts",
+    "seed:browser": "WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false wrangler d1 migrations apply DB --local && WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false node qa/browser/seed.ts",
+    "test:browser": "node qa/browser/checks.ts",
     "golden": "node evals/golden/cli.ts",
     "evals": "node evals/harness/cli.ts"
   },

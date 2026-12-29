@@ -1,34 +1,102 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import sharp from "sharp";
 import {
   base,
   evaluate,
+  keep,
   launch,
+  out,
   press,
+  screenshot,
   sleep,
   waitFor,
   type Browser,
   type Send,
 } from "./cdp.ts";
 
+interface Filter {
+  readonly slug: string;
+  readonly name: string;
+  readonly count: number;
+}
+
+interface Frame {
+  readonly id: string;
+  readonly thumb: { readonly width: number; readonly height: number };
+}
+
+interface GalleryPage {
+  readonly filters: readonly Filter[];
+  readonly photos: readonly Frame[];
+  readonly next: string | null;
+}
+
+interface Photo {
+  readonly attribution: {
+    readonly landingUrl: string;
+    readonly authorProfileUrl: string;
+    readonly licenseUrl: string;
+  };
+}
+
+type Check = (name: string, ok: boolean, detail?: string) => Promise<void>;
+
+interface Session extends Browser {
+  readonly check: Check;
+}
+
 const results: boolean[] = [];
-
-const note = (name: string, ok: boolean, detail = "") => {
-  results.push(ok);
-  console.log(
-    `${ok ? "PASS" : "FAIL"} ${name}${detail ? ` :: ${detail}` : ""}`,
-  );
-};
-
 const frames = "document.querySelectorAll('.sheet [id^=frame-]').length";
-const tallPhoto = "36ac93dfb12f20ab";
-const squarePhoto = "e0e5c230fce75698";
+const live = "document.querySelector('.collection [role=status]')?.textContent";
+const count = (value: number) => value.toLocaleString("en-US");
+const pictures = join(import.meta.dirname, "pictures");
 
-const active = (page: Send) =>
-  evaluate<string>(
-    page,
-    "(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) + ' | ' + (a.textContent || '').trim().slice(0, 40) : 'none'; })()",
-  );
+const api = async <Body>(path: string) =>
+  (await (await fetch(base + path)).json()) as Body;
 
-const size = (page: Send, width: number, height = 900) =>
+const first = await api<GalleryPage>("/api/photos");
+const total = first.filters.find((filter) => filter.slug === "all")?.count ?? 0;
+const shown = Math.min(18, total);
+const two = first.next ? Math.min(36, total) : shown;
+const [filterA, filterB] = first.filters.filter(
+  (filter) => filter.slug !== "all" && filter.count > 0,
+);
+const square = first.photos[0]?.id ?? "";
+const tall =
+  first.photos.find((frame) => frame.thumb.height > frame.thumb.width)?.id ??
+  square;
+if (!filterA || !filterB || !square) {
+  throw new Error("The served gallery needs two filters with photos.");
+}
+
+async function session(group: string, run: (s: Session) => Promise<void>) {
+  const browser = await launch();
+  let failures = 0;
+  const check: Check = async (name, ok, detail = "") => {
+    results.push(ok);
+    console.log(
+      `${ok ? "PASS" : "FAIL"} ${group}: ${name}${detail ? ` :: ${detail}` : ""}`,
+    );
+    if (ok) return;
+    failures += 1;
+    const picture = await screenshot(browser.page).catch(() => undefined);
+    if (picture) keep(`logs/${group}/${failures}-failure.png`, picture);
+  };
+  try {
+    await run({ ...browser, check });
+  } catch (error) {
+    await check("ran to its end", false, String(error).slice(0, 400));
+  } finally {
+    if (failures) {
+      keep(`logs/${group}/console.txt`, browser.heard.console.join("\n"));
+      keep(`logs/${group}/requests.txt`, browser.heard.requests.join("\n"));
+    }
+    browser.close();
+  }
+}
+
+const size = (page: Send, width: number, height = width < 600 ? 844 : 900) =>
   page("Emulation.setDeviceMetricsOverride", {
     width,
     height,
@@ -36,22 +104,30 @@ const size = (page: Send, width: number, height = 900) =>
     mobile: false,
   });
 
+const scheme = (page: Send, value: "light" | "dark") =>
+  page("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value },
+      { name: "prefers-reduced-motion", value: "reduce" },
+    ],
+  });
+
 const open = async (page: Send, path: string) => {
   await page("Page.navigate", { url: base + path });
   await waitFor(page, "document.readyState === 'complete'");
 };
 
-async function session(run: (browser: Browser) => Promise<void>) {
-  const browser = await launch();
-  try {
-    await browser.page("Page.enable");
-    await run(browser);
-  } catch (error) {
-    note("the check ran to its end", false, String(error).slice(0, 300));
-  } finally {
-    browser.close();
-  }
-}
+const settled = (page: Send) =>
+  waitFor(
+    page,
+    "document.fonts.status === 'loaded' && [...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight && i.loading !== 'lazy').every((i) => i.complete)",
+  );
+
+const active = (page: Send) =>
+  evaluate<string>(
+    page,
+    "(() => { const a = document.activeElement; return a ? (a.id || a.className || a.tagName) + ' | ' + (a.textContent || '').trim().slice(0, 40) : 'none'; })()",
+  );
 
 const tabUntil = async (
   page: Send,
@@ -67,160 +143,242 @@ const tabUntil = async (
   return steps;
 };
 
-async function behaviour({ page }: Browser) {
-  await size(page, 1440);
-  await page("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-  });
+const ids = (page: Send) =>
+  evaluate<string[]>(
+    page,
+    "[...document.querySelectorAll('.sheet [id^=frame-]')].map((frame) => frame.id.slice(6))",
+  );
+
+const firstIds = async (filter: string) =>
+  (await api<GalleryPage>(`/api/photos?filter=${filter}`)).photos.map(
+    (frame) => frame.id,
+  );
+
+const chip = (filter: Filter) =>
+  `[...document.querySelectorAll('.filters a')].find((a) => a.textContent.startsWith(${JSON.stringify(filter.name)}))`;
+
+const scrollY = (page: Send) => evaluate<number>(page, "Math.round(scrollY)");
+
+const scrollToFrame = (page: Send, index: number) =>
+  evaluate(
+    page,
+    `document.querySelectorAll('.sheet [id^=frame-]')[${index}].scrollIntoView({ block: 'center' })`,
+  );
+
+async function mouse({ page, check }: Session, width: number) {
+  await size(page, width);
+  await scheme(page, "light");
   await open(page, "/");
-  await waitFor(page, `${frames} === 18`, 60_000);
-  note(
+  await waitFor(page, `${frames} === ${shown}`);
+  await settled(page);
+  await check(
     "the gallery's title",
     (await evaluate(page, "document.title")) === "Contact Sheet",
   );
-  await press(page, "Tab");
-  const skip = await active(page);
-  note("the first Tab reaches the skip link", skip.includes("skip-link"), skip);
-  await press(page, "Enter");
-  await sleep(200);
-  note(
-    "the skip link moves focus to main",
-    (await active(page)).startsWith("main"),
+  await check(
+    "one h1",
+    (await evaluate<number>(page, "document.querySelectorAll('h1').length")) ===
+      1,
   );
-  const steps = await tabUntil(page, "Source on GitHub", 80);
-  note("Tab alone reaches the footer", steps < 80, `${steps} presses`);
-  for (let n = 2; n <= 5; n += 1) {
-    await evaluate(page, "document.querySelector('.more button')?.click()");
-    await waitFor(page, `${frames} === ${n * 18}`, 60_000);
+  await check(
+    "every picture on the first screen loads",
+    await evaluate<boolean>(
+      page,
+      "[...document.images].filter((i) => { const r = i.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && i.closest('[aria-hidden=true]') === null; }).every((i) => i.complete && i.naturalWidth > 0)",
+    ),
+  );
+  const shift = await evaluate<number>(page, "window.__shift");
+  await check(
+    "the first screen does not jump",
+    shift < 0.05,
+    `layout shift ${shift.toFixed(4)}`,
+  );
+  await check(
+    "the live region says what is shown",
+    (await evaluate(page, live)) ===
+      `${shown} of ${count(total)} frames shown.`,
+  );
+  if (first.next) {
+    await evaluate(page, "document.querySelector('.more button').click()");
+    await waitFor(page, `${frames} === ${two}`);
+    const listed = await ids(page);
+    await check(
+      "the next page adds new frames, none twice",
+      new Set(listed).size === two,
+    );
+    await check(
+      "the live region says the next page once",
+      (await evaluate(page, live)) ===
+        `${two} of ${count(total)} frames shown.`,
+    );
   }
-  note(
-    "five pages by the button",
-    (await evaluate<number>(page, frames)) === 90,
-  );
-  await evaluate(
-    page,
-    "document.querySelectorAll('.sheet [id^=frame-]')[79].scrollIntoView({ block: 'center' })",
-  );
+  await scrollToFrame(page, two - 2);
   await sleep(300);
-  const savedY = await evaluate<number>(page, "Math.round(scrollY)");
-  const opened = await evaluate<string>(
-    page,
-    "document.querySelectorAll('.sheet [id^=frame-]')[79].id",
-  );
-  await evaluate(page, `document.getElementById('${opened}').click()`);
+  const savedY = await scrollY(page);
+  const opened = (await ids(page))[two - 2] ?? "";
+  await evaluate(page, `document.getElementById('frame-${opened}').click()`);
   await waitFor(
     page,
     "location.pathname.startsWith('/photo/') && !!document.querySelector('.photo-title')",
   );
-  await sleep(300);
-  note(
-    "a frame opens its photo page at its top, with focus on its h1",
-    (await active(page)).includes("photo-title") &&
-      (await evaluate<number>(page, "scrollY")) === 0,
+  await settled(page);
+  await check(
+    "a frame opens its photo page at its top, focus on its h1",
+    (await active(page)).includes("photo-title") && (await scrollY(page)) === 0,
+  );
+  await check(
+    "the photo loads",
+    await evaluate<boolean>(
+      page,
+      "(() => { const i = document.querySelector('.photo-figure img'); return !!i && i.complete && i.naturalWidth > 0; })()",
+    ),
+  );
+  const credit = (await api<Photo>(`/api/photos/${opened}`)).attribution;
+  const links = await evaluate<string[]>(
+    page,
+    "[...document.querySelectorAll('.photo-credit a')].map((a) => a.href)",
+  );
+  await check(
+    "the credit line links the photo, its author and the licence",
+    [credit.landingUrl, credit.authorProfileUrl, credit.licenseUrl].every(
+      (link) => links.includes(link),
+    ),
+    links.join(" "),
   );
   await evaluate(page, "history.back()");
-  await waitFor(page, `location.pathname === '/' && ${frames} === 90`);
-  await sleep(500);
-  const backY = await evaluate<number>(page, "Math.round(scrollY)");
-  note(
-    "back after five pages keeps the place and focuses the frame opened",
-    Math.abs(backY - savedY) <= 2 && (await active(page)).startsWith(opened),
+  await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
+  await sleep(300);
+  const backY = await scrollY(page);
+  await check(
+    "back returns to the same place, focus on the frame opened",
+    Math.abs(backY - savedY) <= 2 &&
+      (await active(page)).startsWith(`frame-${opened}`),
     `scroll ${savedY} -> ${backY}`,
   );
+  await evaluate(page, "history.forward()");
+  await waitFor(page, "!!document.querySelector('.photo-title')");
+  await sleep(300);
+  await check(
+    "forward opens the photo at its top",
+    (await scrollY(page)) === 0,
+  );
+  await evaluate(page, "history.back()");
+  await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
+  await evaluate(page, chip(filterA) + ".click()");
+  await waitFor(
+    page,
+    `location.search === '?filter=${filterA.slug}' && ${frames} === ${Math.min(18, filterA.count)}`,
+  );
+  await check(
+    "a filter shows its own frames",
+    JSON.stringify(await ids(page)) ===
+      JSON.stringify(await firstIds(filterA.slug)),
+  );
+  await check(
+    "a filter marks its chip, names the page and says its result",
+    (await evaluate(
+      page,
+      "document.querySelector('.filters a[aria-current=page]')?.textContent.startsWith(" +
+        JSON.stringify(filterA.name) +
+        ")",
+    )) === true &&
+      (await evaluate(page, "document.title")) ===
+        `${filterA.name} · Contact Sheet` &&
+      (await evaluate(page, live)) ===
+        `${filterA.name}: ${Math.min(18, filterA.count)} of ${count(filterA.count)} frames shown.`,
+  );
   await evaluate(
     page,
-    "document.querySelectorAll('.sheet [id^=frame-]')[40].scrollIntoView({ block: 'center' })",
-  );
-  await sleep(500);
-  const scrolledY = await evaluate<number>(page, "Math.round(scrollY)");
-  await page("Page.reload", {});
-  await waitFor(page, `${frames} === 90`, 60_000);
-  await sleep(800);
-  const reloadY = await evaluate<number>(page, "Math.round(scrollY)");
-  note(
-    "a reload in the middle of the list, with no photo opened since scrolling, returns to the place",
-    Math.abs(reloadY - scrolledY) <= 2,
-    `scroll ${scrolledY} -> ${reloadY}`,
-  );
-  await open(page, "/");
-  await waitFor(page, "document.querySelectorAll('.filters a').length === 9");
-  await evaluate(
-    page,
-    "[...document.querySelectorAll('.filters a')].find((a) => a.textContent.startsWith('Noodle')).click(); [...document.querySelectorAll('.filters a')].find((a) => a.textContent.startsWith('Market')).click();",
+    `${chip(filterB)}.click(); ${chip(filterA)}.click(); ${chip(filterB)}.click();`,
   );
   await waitFor(
     page,
-    "location.search === '?filter=market' && document.querySelector('.section-meta').textContent.includes('Market')",
+    `location.search === '?filter=${filterB.slug}' && ${frames} === ${Math.min(18, filterB.count)}`,
   );
-  note("two quick filter changes end on the second", true);
+  await sleep(500);
+  await check(
+    "quick filter changes end on the last",
+    JSON.stringify(await ids(page)) ===
+      JSON.stringify(await firstIds(filterB.slug)),
+  );
   await evaluate(page, "history.back()");
   await waitFor(
     page,
-    "location.search === '?filter=noodle' && document.querySelector('.section-meta').textContent.includes('Noodle')",
+    `location.search === '?filter=${filterA.slug}' && ${frames} === ${Math.min(18, filterA.count)}`,
   );
-  note("back returns to the first filter", true);
-  await open(page, `/photo/${squarePhoto}`);
+  await check(
+    "back returns to the filter before",
+    JSON.stringify(await ids(page)) ===
+      JSON.stringify(await firstIds(filterA.slug)),
+  );
+  await open(page, `/photo/${square}`);
   await waitFor(page, "!!document.querySelector('.photo-title')");
   await evaluate(page, "document.querySelector('.crumbs a').click()");
-  await waitFor(
-    page,
-    `location.pathname === '/' && ${frames} === 18 && document.title === 'Contact Sheet'`,
-  );
-  note(
+  await waitFor(page, `location.pathname === '/' && ${frames} === ${shown}`);
+  await check(
     "a shared photo address opens, and its back link opens the collection",
-    true,
+    (await evaluate(page, "document.title")) === "Contact Sheet",
   );
   await open(page, "/nothing-here");
   await waitFor(page, "!!document.querySelector('h1')");
-  note(
-    "an address that does not exist",
-    (await evaluate(page, "document.title")) === "Not found · Contact Sheet",
+  await check(
+    "an address that does not exist says so",
+    (await evaluate(page, "document.title")) === "Not found · Contact Sheet" &&
+      (await evaluate(page, "document.querySelector('h1').textContent")) ===
+        "Nothing is at this address.",
   );
   await open(page, "/photo/ffffffffffffffff");
   await waitFor(
     page,
     "document.querySelector('h1')?.textContent === 'No photo has this address.'",
   );
-  note(
-    "a photo that is not there",
+  await check(
+    "a photo that is not there says so",
     (await evaluate(page, "document.title")) ===
       "Photo not found · Contact Sheet",
   );
-  await open(page, `/photo/${tallPhoto}`);
+  await open(page, `/photo/${tall}`);
   await waitFor(
     page,
     "!!document.querySelector('.photo-figure img')?.complete",
   );
-  const tall = await evaluate<{ h: number; vh: number }>(
-    page,
-    "({ h: document.querySelector('.photo-figure img').getBoundingClientRect().height, vh: innerHeight })",
-  );
-  note(
+  await check(
     "a photo taller than the screen stays within 80 % of it",
-    tall.h <= tall.vh * 0.8 + 1,
-    JSON.stringify(tall),
+    await evaluate<boolean>(
+      page,
+      "document.querySelector('.photo-figure img').getBoundingClientRect().height <= innerHeight * 0.8 + 1",
+    ),
   );
 }
 
-async function keyboard({ page }: Browser) {
-  await size(page, 1440);
+async function keyboard({ page, check }: Session, width: number) {
+  await size(page, width);
+  await scheme(page, "light");
   await open(page, "/");
-  await waitFor(page, `${frames} === 18`, 60_000);
-  await tabUntil(page, "Noodle", 40);
+  await waitFor(page, `${frames} === ${shown}`);
+  await press(page, "Tab");
+  const skip = await active(page);
+  await check(
+    "the first Tab reaches the skip link",
+    skip.includes("skip-link"),
+    skip,
+  );
+  await press(page, "Enter");
+  await sleep(100);
+  await check(
+    "the skip link moves focus to main",
+    (await active(page)).startsWith("main"),
+  );
+  await tabUntil(page, filterA.name, 40);
   await press(page, "Enter");
   await waitFor(
     page,
-    `location.search === '?filter=noodle' && ${frames} === 18`,
+    `location.search === '?filter=${filterA.slug}' && ${frames} === ${Math.min(18, filterA.count)}`,
   );
-  await sleep(500);
-  note(
+  await sleep(300);
+  await check(
     "Enter on a chip keeps focus on it",
-    (await active(page)).includes("Noodle"),
-  );
-  await press(page, "Tab");
-  note(
-    "the next Tab goes on to the next chip",
-    (await active(page)).includes("Dumpling"),
+    (await active(page)).includes(filterA.name),
   );
   await tabUntil(page, "frame-", 40);
   const frame = await evaluate<string>(page, "document.activeElement.id");
@@ -229,75 +387,75 @@ async function keyboard({ page }: Browser) {
     page,
     "location.pathname.startsWith('/photo/') && document.activeElement?.tagName === 'H1'",
   );
-  note("Enter on a frame opens its photo page with focus on the h1", true);
-  const steps = await tabUntil(page, "Back to the collection", 10, 8);
-  if (steps >= 10) throw new Error("Shift+Tab did not reach the back link");
-  await press(page, "Enter");
-  await waitFor(
-    page,
-    `location.search === '?filter=noodle' && document.activeElement?.id === '${frame}'`,
-  );
-  note(
-    "Back to the collection returns to the filter with focus on the frame opened",
+  await check(
+    "Enter on a frame opens its photo page with focus on the h1",
     true,
   );
-  await open(page, "/");
-  await waitFor(page, `${frames} === 18`, 60_000);
-  await evaluate(page, "document.querySelector('.more button').focus()");
+  const steps = await tabUntil(page, "Back to the collection", 10, 8);
+  await check(
+    "Shift+Tab from the h1 reaches Back to the collection",
+    steps < 10,
+  );
   await press(page, "Enter");
-  await waitFor(page, `${frames} === 36`);
-  await sleep(500);
-  const nineteenth = await evaluate<string>(
-    page,
-    "document.querySelectorAll('.sheet [id^=frame-]')[18].id",
+  await waitFor(page, `location.search === '?filter=${filterA.slug}'`);
+  await sleep(300);
+  await check(
+    "Back to the collection returns focus to the frame opened",
+    (await evaluate(page, "document.activeElement.id")) === frame,
   );
-  note(
-    "Enter on Show frames puts focus on the first new frame",
-    (await active(page)).startsWith(nineteenth),
-  );
-  note(
-    "the live region says the new page",
-    (await evaluate(
-      page,
-      "document.querySelector('.collection [role=status]').textContent",
-    )) === "36 of 3,850 frames shown.",
-  );
-}
-
-async function forward({ page }: Browser) {
-  for (const width of [390, 1440]) {
-    await size(page, width, width < 600 ? 844 : 900);
-    await open(page, "/");
-    await waitFor(page, `${frames} === 18`, 60_000);
-    await evaluate(
-      page,
-      "document.querySelectorAll('.sheet [id^=frame-]')[2].scrollIntoView({ block: 'center' })",
-    );
-    await evaluate(
-      page,
-      "document.querySelectorAll('.sheet [id^=frame-]')[2].click()",
-    );
-    await waitFor(page, "!!document.querySelector('.photo-title')");
-    await evaluate(page, "document.querySelector('.crumbs a').click()");
-    await waitFor(page, `location.pathname === '/' && ${frames} === 18`);
-    await evaluate(page, "history.forward()");
-    await waitFor(page, "!!document.querySelector('.photo-title')");
-    await sleep(800);
-    note(
-      `forward to a photo opens it at its top at ${width} px`,
-      (await evaluate<number>(page, "Math.round(scrollY)")) === 0,
-    );
-  }
-}
-
-async function restore({ page, on }: Browser) {
-  await size(page, 1440);
   await open(page, "/");
-  await waitFor(page, `${frames} === 18`, 60_000);
-  for (let n = 2; n <= 5; n += 1) {
-    await evaluate(page, "document.querySelector('.more button').click()");
-    await waitFor(page, `${frames} === ${n * 18}`);
+  await waitFor(page, `${frames} === ${shown}`);
+  if (first.next) {
+    await tabUntil(page, "Show frames", 80);
+    await press(page, "Enter");
+    await waitFor(page, `${frames} === ${two}`);
+    await sleep(300);
+    const next = (await ids(page))[shown] ?? "";
+    await check(
+      "Enter on Show frames puts focus on the first new frame",
+      (await active(page)).startsWith(`frame-${next}`),
+    );
   }
+  const toFooter = await tabUntil(page, "Source on GitHub", 120);
+  await check(
+    "Tab alone reaches the footer, nothing traps it",
+    toFooter < 120,
+    `${toFooter} presses`,
+  );
+}
+
+async function places({ page, on, check }: Session, width: number) {
+  await size(page, width);
+  await scheme(page, "light");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  if (first.next) {
+    await evaluate(page, "document.querySelector('.more button').click()");
+    await waitFor(page, `${frames} === ${two}`);
+  }
+  await scrollToFrame(page, two - 3);
+  await sleep(500);
+  const savedY = await scrollY(page);
+  await page("Page.reload", {});
+  await waitFor(page, `${frames} === ${two}`);
+  await sleep(500);
+  await check(
+    "a reload in the middle of the list returns to the place",
+    Math.abs((await scrollY(page)) - savedY) <= 2,
+    `scroll ${savedY} -> ${await scrollY(page)}`,
+  );
+  await scrollToFrame(page, shown - 4);
+  const leftY = await scrollY(page);
+  await open(page, "/nothing-here");
+  await evaluate(page, "setTimeout(() => history.back(), 0)");
+  await waitFor(page, `location.pathname === '/' && ${frames} === ${two}`);
+  await sleep(500);
+  await check(
+    "leaving at once and coming back returns to the place",
+    Math.abs((await scrollY(page)) - leftY) <= 2,
+    `scroll ${leftY} -> ${await scrollY(page)}`,
+  );
+  if (!first.next) return;
   let cursors = 0;
   await page("Fetch.enable", {
     patterns: [
@@ -307,69 +465,209 @@ async function restore({ page, on }: Browser) {
   on((event) => {
     if (event.method !== "Fetch.requestPaused") return;
     cursors += 1;
-    const requestId = event.params.requestId;
-    void (cursors === 2
-      ? page("Fetch.fulfillRequest", {
-          requestId,
-          responseCode: 500,
-          responseHeaders: [
-            { name: "content-type", value: "application/json" },
-          ],
-          body: Buffer.from(
-            JSON.stringify({ error: "Something failed on our side." }),
-          ).toString("base64"),
-        })
-      : page("Fetch.continueRequest", { requestId }));
+    void page("Fetch.fulfillRequest", {
+      requestId: event.params.requestId,
+      responseCode: 500,
+      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      body: Buffer.from(
+        JSON.stringify({ error: "Something failed on our side." }),
+      ).toString("base64"),
+    });
   });
   await page("Page.reload", {});
-  await waitFor(page, "!!document.querySelector('.more-failed')", 60_000);
-  const words = await evaluate<string>(
-    page,
-    "document.querySelector('.more-failed').textContent",
+  await waitFor(page, "!!document.querySelector('.more-failed')");
+  await check(
+    "a page that fails while the list comes back says so and the entry keeps its pages",
+    (await evaluate<number>(page, frames)) === shown &&
+      (await evaluate<number>(page, "history.state.pages")) === 2 &&
+      (
+        await evaluate<string>(
+          page,
+          "document.querySelector('.more-failed').textContent",
+        )
+      ).includes("did not load"),
+    `${cursors} next-page requests`,
   );
-  note(
-    "a page that fails during a restore says so and the entry keeps its pages",
-    (await evaluate<number>(page, frames)) === 36 &&
-      words.includes("Frames 037–054 did not load.") &&
-      (await evaluate<number>(page, "history.state.pages")) === 5,
-  );
+  await page("Fetch.disable");
   await evaluate(page, "document.getElementById('more-retry').click()");
-  await waitFor(page, `${frames} === 54`);
-  note("one press of Try again goes on from there", true);
+  await waitFor(page, `${frames} === ${two}`);
+  await check("one press of Try again goes on from there", true);
 }
 
-async function reflow({ page }: Browser) {
-  for (const width of [320, 390, 768, 1440]) {
-    for (const zoom of ["100%", "200%"]) {
-      for (const path of [
-        "/",
-        `/photo/${squarePhoto}`,
-        `/photo/${tallPhoto}`,
-        "/nothing",
-      ]) {
-        await size(page, width, 800);
-        await open(page, path);
-        await waitFor(page, "!!document.querySelector('main h1')");
-        await sleep(1200);
-        await evaluate(
-          page,
-          `document.documentElement.style.fontSize = '${zoom}'`,
-        );
-        await sleep(400);
-        const sideways = await evaluate<number>(
-          page,
-          "document.documentElement.scrollWidth - document.documentElement.clientWidth",
-        );
-        note(
-          `no sideways scroll at ${width} px, text ${zoom}, ${path}`,
-          sideways <= 0,
-        );
-      }
+async function network({ page, on, check }: Session, width: number) {
+  await size(page, width);
+  await scheme(page, "light");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  if (!first.next) return;
+  const held: string[] = [];
+  await page("Fetch.enable", {
+    patterns: [
+      { urlPattern: "*/api/photos?*cursor=*", requestStage: "Request" },
+    ],
+  });
+  on((event) => {
+    if (event.method === "Fetch.requestPaused")
+      held.push(String(event.params.requestId));
+  });
+  await evaluate(page, "document.querySelector('.more button').click()");
+  await waitFor(page, "!!document.querySelector('.loading-line')");
+  await check(
+    "while a page loads, one region speaks, and it says so",
+    (await evaluate<number>(
+      page,
+      "document.querySelectorAll('.collection [role=status], .collection [role=alert], .collection [aria-live]').length",
+    )) === 1 &&
+      (await evaluate<string>(page, live)).startsWith("Loading frames"),
+  );
+  for (const requestId of held)
+    await page("Fetch.continueRequest", { requestId });
+  await page("Fetch.disable");
+  await waitFor(page, `${frames} === ${two}`);
+  await open(page, "/nothing-here");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  await page("Network.emulateNetworkConditions", {
+    offline: true,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await waitFor(page, "!!document.querySelector('.offline-banner')");
+  await check(
+    "offline, the banner says so, and the page stays",
+    (await evaluate(
+      page,
+      "document.querySelector('.offline-banner[role=status]')?.textContent",
+    )) === "You are offline. What is on the page stays." &&
+      (await evaluate<number>(page, frames)) === shown,
+  );
+  await evaluate(page, "document.querySelector('.more button').click()");
+  await waitFor(page, "!!document.querySelector('.more-failed')");
+  await sleep(300);
+  await check(
+    "a page asked for offline fails in words, with focus on Try again",
+    (await evaluate<string>(page, live)).includes("You seem to be offline.") &&
+      (await evaluate(page, "document.activeElement.id")) === "more-retry",
+  );
+  await page("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await waitFor(page, "!document.querySelector('.offline-banner')");
+  await press(page, "Enter");
+  await waitFor(page, `${frames} === ${two}`);
+  await check("back online, Try again brings the page", true);
+}
+
+const accessRules = `(() => {
+  const problems = [];
+  const hidden = (el) => !!el.closest('[aria-hidden=true], .visually-hidden') || getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0;
+  const name = (el) => ((el.getAttribute('aria-label') || el.textContent || '').trim() || [...el.querySelectorAll('img')].map((i) => i.alt).join(' ').trim());
+  for (const el of document.querySelectorAll('a[href], button')) if (!hidden(el) && !name(el)) problems.push('a control without a name: ' + el.outerHTML.slice(0, 90));
+  for (const img of document.querySelectorAll('img')) if (!img.hasAttribute('alt')) problems.push('a picture without alt: ' + img.src.slice(-40));
+  if (document.querySelectorAll('main').length !== 1) problems.push('main is not one');
+  if (document.querySelectorAll('header').length < 1 || document.querySelectorAll('footer').length < 1) problems.push('no header or footer');
+  for (const nav of document.querySelectorAll('nav')) if (!nav.getAttribute('aria-label')) problems.push('a nav without a name');
+  if (document.querySelectorAll('h1').length !== 1) problems.push('h1 is not one');
+  let level = 0;
+  for (const h of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) { const now = Number(h.tagName[1]); if (level && now > level + 1) problems.push('a heading skips a level: ' + h.textContent.trim().slice(0, 40)); level = now; }
+  const rgb = (text) => { const v = (text.match(/[\\d.]+/g) || []).map(Number); return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1]; };
+  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const behind = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none' || e.tagName === 'IMG') return null; const c = rgb(s.backgroundColor); if (c[3] > 0.5) return c; } return [255, 255, 255, 1]; };
+  for (const el of document.querySelectorAll('body *')) {
+    if (hidden(el) || el.closest('.frame-image, .photo-figure, .strip')) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const s = getComputedStyle(el);
+    const bg = behind(el);
+    if (!bg) continue;
+    const fg = rgb(s.color);
+    const mixed = [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3]));
+    const [a, b] = [lum(mixed), lum(bg)].sort((x, y) => y - x);
+    const ratio = (a + 0.05) / (b + 0.05);
+    const size = parseFloat(s.fontSize);
+    const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
+    if (ratio < (large ? 3 : 4.5)) problems.push('contrast ' + ratio.toFixed(2) + ' for "' + el.textContent.trim().slice(0, 30) + '"');
+  }
+  return problems;
+})()`;
+
+async function access({ page, check }: Session, width: number) {
+  await size(page, width);
+  for (const value of ["light", "dark"] as const) {
+    await scheme(page, value);
+    for (const path of ["/", `/photo/${square}`, "/nothing-here"]) {
+      await open(page, path);
+      await waitFor(
+        page,
+        "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
+      );
+      await settled(page);
+      const problems = await evaluate<string[]>(page, accessRules);
+      await check(
+        `${path} in the ${value} scheme follows the rules a program can check`,
+        problems.length === 0,
+        problems.slice(0, 4).join("; "),
+      );
+    }
+  }
+  await scheme(page, "light");
+  await open(page, "/");
+  await waitFor(page, `${frames} === ${shown}`);
+  const order = await evaluate<boolean>(
+    page,
+    "(() => { window.__seen = []; document.addEventListener('focusin', (e) => window.__seen.push(e.target)); return true; })()",
+  );
+  const tabbable = await evaluate<number>(
+    page,
+    "[...document.querySelectorAll('a[href], button, [tabindex=\"0\"]')].filter((el) => !el.closest('[aria-hidden=true]') && el.getClientRects().length > 0).length",
+  );
+  for (let n = 0; n < tabbable; n += 1) await press(page, "Tab");
+  const ordered = await evaluate<boolean>(
+    page,
+    "window.__seen.every((el, i, seen) => i === 0 || Boolean(seen[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))",
+  );
+  await check("Tab follows the page's order", order && ordered);
+  const ring = await evaluate<boolean>(
+    page,
+    "(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0; })()",
+  );
+  await check("the focused control shows a ring", ring, await active(page));
+}
+
+async function reflow({ page, check }: Session) {
+  await scheme(page, "light");
+  for (const width of [320, 390, 1440]) {
+    await size(page, width, 800);
+    for (const path of [
+      "/",
+      `/photo/${square}`,
+      `/photo/${tall}`,
+      "/nothing-here",
+    ]) {
+      await open(page, path);
+      await waitFor(page, "!!document.querySelector('main h1')");
+      await evaluate(page, "document.documentElement.style.fontSize = '200%'");
+      await evaluate(
+        page,
+        "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
+      );
+      const sideways = await evaluate<number>(
+        page,
+        "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+      );
+      await check(
+        `no sideways scroll at ${width} px with text at 200 %, ${path}`,
+        sideways <= 0,
+        `${sideways} px`,
+      );
     }
   }
 }
 
-async function attacks({ page, on }: Browser) {
+async function attacks({ page, on, check }: Session) {
   const cases = [
     {
       name: "a title of 255 characters without a space",
@@ -389,9 +687,10 @@ async function attacks({ page, on }: Browser) {
     },
   ];
   let current = cases[0] ?? { title: "", author: "" };
+  await scheme(page, "light");
   await page("Fetch.enable", {
     patterns: [
-      { urlPattern: `*/api/photos/${squarePhoto}`, requestStage: "Request" },
+      { urlPattern: `*/api/photos/${square}`, requestStage: "Request" },
     ],
   });
   on((event) => {
@@ -429,49 +728,214 @@ async function attacks({ page, on }: Browser) {
   for (const item of cases) {
     current = item;
     for (const width of [320, 1440]) {
-      for (const zoom of ["100%", "200%"]) {
-        await size(page, width, 800);
-        await open(page, `/photo/${squarePhoto}`);
-        await waitFor(page, "!!document.querySelector('.photo-title')");
-        await evaluate(
-          page,
-          `document.documentElement.style.fontSize = '${zoom}'`,
-        );
-        await sleep(400);
-        const seen = await evaluate<{
-          sideways: number;
-          heading: string;
-          credit: string;
-          injected: number;
-        }>(
-          page,
-          "({ sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth, heading: document.querySelector('.photo-title').textContent, credit: document.querySelector('.photo-credit').textContent, injected: document.querySelectorAll('.photo-page script').length })",
-        );
-        note(
-          `${item.name} at ${width} px, text ${zoom}`,
-          seen.sideways <= 0 &&
-            seen.heading === (item.title || "Untitled photo") &&
-            seen.credit.includes(item.author) &&
-            seen.credit.includes(item.title ? `“${item.title}”` : "Photo by") &&
-            seen.injected === 0,
-        );
-      }
+      await size(page, width, 800);
+      await open(page, `/photo/${square}`);
+      await waitFor(page, "!!document.querySelector('.photo-title')");
+      await evaluate(page, "document.documentElement.style.fontSize = '200%'");
+      await evaluate(
+        page,
+        "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
+      );
+      const seen = await evaluate<{
+        sideways: number;
+        heading: string;
+        credit: string;
+        injected: number;
+      }>(
+        page,
+        "({ sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth, heading: document.querySelector('.photo-title').textContent, credit: document.querySelector('.photo-credit').textContent, injected: document.querySelectorAll('.photo-page script').length })",
+      );
+      await check(
+        `${item.name} at ${width} px, text 200 %`,
+        seen.sideways <= 0 &&
+          seen.heading === (item.title || "Untitled photo") &&
+          seen.credit.includes(item.author) &&
+          seen.credit.includes(item.title ? `“${item.title}”` : "Photo by") &&
+          seen.injected === 0,
+      );
     }
   }
 }
 
-const groups = { behaviour, keyboard, forward, restore, reflow, attacks };
+interface Shot {
+  readonly name: string;
+  readonly path: string;
+  readonly width: number;
+  readonly dark?: boolean;
+  readonly failing?: boolean;
+}
+
+const shots: readonly Shot[] = [
+  { name: "gallery-390", path: "/", width: 390 },
+  { name: "gallery-1440", path: "/", width: 1440 },
+  { name: "gallery-1440-dark", path: "/", width: 1440, dark: true },
+  { name: "filter-1440", path: `/?filter=${filterA.slug}`, width: 1440 },
+  { name: "photo-390", path: `/photo/${square}`, width: 390 },
+  { name: "photo-1440", path: `/photo/${square}`, width: 1440 },
+  {
+    name: "photo-1440-dark",
+    path: `/photo/${square}`,
+    width: 1440,
+    dark: true,
+  },
+  { name: "not-found-390", path: "/nothing-here", width: 390 },
+  { name: "photo-missing-1440", path: "/photo/ffffffffffffffff", width: 1440 },
+  { name: "gallery-failed-1440", path: "/", width: 1440, failing: true },
+];
+
+const channelMovesMoreThan = 40;
+const changedShareAbove = 0.01;
+
+async function compare(name: string, png: Buffer) {
+  const meta = await sharp(png).metadata();
+  const halfWidth = Math.round((meta.width ?? 2) / 2);
+  const actual = await sharp(png)
+    .resize({ width: halfWidth })
+    .removeAlpha()
+    .png()
+    .toBuffer();
+  keep(`pictures/${name}.png`, actual);
+  const committed = join(pictures, `${name}.png`);
+  if (process.env.UPDATE_PICTURES === "1") {
+    mkdirSync(pictures, { recursive: true });
+    writeFileSync(committed, actual);
+    return { ok: true, detail: "written as the committed picture" };
+  }
+  if (!existsSync(committed))
+    return { ok: false, detail: "no committed picture" };
+  const a = await sharp(actual).raw().toBuffer({ resolveWithObject: true });
+  const b = await sharp(readFileSync(committed))
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  if (a.info.width !== b.info.width || a.info.height !== b.info.height) {
+    return {
+      ok: false,
+      detail: `size ${a.info.width}x${a.info.height} against ${b.info.width}x${b.info.height}`,
+    };
+  }
+  const diff = Buffer.alloc(a.data.length);
+  let changed = 0;
+  for (let i = 0; i < a.data.length; i += 3) {
+    const moved = Math.max(
+      Math.abs((a.data[i] ?? 0) - (b.data[i] ?? 0)),
+      Math.abs((a.data[i + 1] ?? 0) - (b.data[i + 1] ?? 0)),
+      Math.abs((a.data[i + 2] ?? 0) - (b.data[i + 2] ?? 0)),
+    );
+    const grey = Math.round(
+      ((b.data[i] ?? 0) + (b.data[i + 1] ?? 0) + (b.data[i + 2] ?? 0)) / 6,
+    );
+    if (moved > channelMovesMoreThan) {
+      changed += 1;
+      diff[i] = 255;
+    } else {
+      diff[i] = grey;
+    }
+    diff[i + 1] = moved > channelMovesMoreThan ? 0 : grey;
+    diff[i + 2] = moved > channelMovesMoreThan ? 0 : grey;
+  }
+  const share = changed / (a.data.length / 3);
+  if (share > changedShareAbove) {
+    keep(
+      `pictures/${name}-diff.png`,
+      await sharp(diff, {
+        raw: { width: a.info.width, height: a.info.height, channels: 3 },
+      })
+        .png()
+        .toBuffer(),
+    );
+  }
+  return {
+    ok: share <= changedShareAbove,
+    detail: `${(share * 100).toFixed(2)} % of pixels changed`,
+  };
+}
+
+async function looks({ page, on, check }: Session) {
+  let failing = false;
+  await page("Fetch.enable", {
+    patterns: [
+      { urlPattern: "*/api/photos?*", requestStage: "Request" },
+      { urlPattern: "*/api/photos", requestStage: "Request" },
+    ],
+  });
+  on((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    const requestId = event.params.requestId;
+    const url = String((event.params.request as { url: string }).url);
+    void (failing && !url.includes(".jpg")
+      ? page("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 500,
+          responseHeaders: [
+            { name: "content-type", value: "application/json" },
+          ],
+          body: Buffer.from("{}").toString("base64"),
+        })
+      : page("Fetch.continueRequest", { requestId }));
+  });
+  for (const shot of shots) {
+    failing = Boolean(shot.failing);
+    await size(page, shot.width);
+    await scheme(page, shot.dark ? "dark" : "light");
+    await open(page, shot.path);
+    await waitFor(
+      page,
+      "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
+    );
+    await settled(page);
+    await sleep(300);
+    const result = await compare(shot.name, await screenshot(page));
+    await check(
+      `the ${shot.name} picture matches the committed one`,
+      result.ok,
+      result.detail,
+    );
+  }
+}
+
+const groups: Record<string, () => Promise<void>> = {
+  mouse: async () => {
+    for (const width of [390, 1440])
+      await session(`mouse-${width}`, (s) => mouse(s, width));
+  },
+  keyboard: async () => {
+    for (const width of [390, 1440])
+      await session(`keyboard-${width}`, (s) => keyboard(s, width));
+  },
+  places: async () => {
+    for (const width of [390, 1440])
+      await session(`places-${width}`, (s) => places(s, width));
+  },
+  network: async () => {
+    for (const width of [390, 1440])
+      await session(`network-${width}`, (s) => network(s, width));
+  },
+  access: async () => {
+    for (const width of [390, 1440])
+      await session(`access-${width}`, (s) => access(s, width));
+  },
+  reflow: () => session("reflow", reflow),
+  attacks: () => session("attacks", attacks),
+  pictures: () => session("pictures", looks),
+};
+
 const asked = process.argv.slice(2);
 const chosen =
-  asked.includes("all") || asked.length === 0 ? Object.keys(groups) : asked;
+  asked.length === 0 || asked.includes("all") ? Object.keys(groups) : asked;
+console.log(
+  `Checking ${base}: ${count(total)} photos, filters ${filterA.slug} and ${filterB.slug}; out folder ${out}`,
+);
+const started = Date.now();
 for (const name of chosen) {
-  const group = groups[name as keyof typeof groups];
+  const group = groups[name];
   if (!group)
     throw new Error(
       `No check group named ${name}; choose from ${Object.keys(groups).join(", ")} or all.`,
     );
-  console.log(`# ${name}`);
-  await session(group);
+  await group();
 }
-console.log(`${results.filter(Boolean).length} of ${results.length} passed`);
+console.log(
+  `${results.filter(Boolean).length} of ${results.length} passed in ${Math.round((Date.now() - started) / 1000)} s`,
+);
 process.exitCode = results.every(Boolean) ? 0 : 1;

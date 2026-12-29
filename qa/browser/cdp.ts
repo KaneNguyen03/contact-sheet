@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,21 +15,36 @@ export interface DevToolsEvent {
   readonly params: Record<string, unknown>;
 }
 
+/** What the page said and asked for while a check ran, kept for the logs of a failed run. */
+export interface Heard {
+  readonly console: string[];
+  readonly requests: string[];
+}
+
 /** A headless Chrome with one page, driven over the DevTools protocol through Node's own WebSocket. */
 export interface Browser {
   readonly page: Send;
   readonly on: (handler: (event: DevToolsEvent) => void) => void;
+  readonly heard: Heard;
   readonly close: () => void;
 }
 
 /** The served build the checks open, `vite preview`'s own address unless `BASE` names another. */
 export const base = process.env.BASE ?? "http://localhost:4173";
 
-/** Starts the Chrome that `CHROME` names, headless and without a sandbox, in a fresh profile. */
+/** Where a run leaves its pictures and the logs of what failed. */
+export const out = process.env.OUT ?? "qa/browser/out";
+
+/**
+ * Starts the Chrome that `CHROME` names, headless and without a sandbox, in a
+ * fresh profile, with the back-forward cache off so that coming back to a
+ * page loads it again, as after a tab is closed and opened again.
+ */
 export async function launch(): Promise<Browser> {
   const chrome = process.env.CHROME;
-  if (!chrome)
+  if (!chrome) {
     throw new Error("Set CHROME to a Chrome or Chrome headless shell binary.");
+  }
   const profile = mkdtempSync(join(tmpdir(), "contact-sheet-chrome-"));
   const child = spawn(
     chrome,
@@ -40,6 +55,10 @@ export async function launch(): Promise<Browser> {
       `--user-data-dir=${profile}`,
       "--hide-scrollbars",
       "--disable-gpu",
+      "--disable-features=BackForwardCache",
+      "--force-color-profile=srgb",
+      "--font-render-hinting=none",
+      "--no-first-run",
       "about:blank",
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
@@ -92,8 +111,13 @@ export async function launch(): Promise<Browser> {
   ) =>
     new Promise<Record<string, unknown>>((resolve, reject) => {
       id += 1;
-      pending.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
+      const asked = id;
+      pending.set(asked, { resolve, reject });
+      socket.send(JSON.stringify({ id: asked, method, params, sessionId }));
+      setTimeout(() => {
+        if (!pending.delete(asked)) return;
+        reject(new Error(`${method} had no answer in 20 s`));
+      }, 20_000);
     });
   const { targetId } = await send("Target.createTarget", {
     url: "about:blank",
@@ -102,9 +126,39 @@ export async function launch(): Promise<Browser> {
     targetId,
     flatten: true,
   });
+  const page: Send = (method, params) =>
+    send(method, params, String(sessionId));
+  const heard: Heard = { console: [], requests: [] };
+  handlers.push(({ method, params }) => {
+    if (method === "Runtime.consoleAPICalled") {
+      const args = params.args as { value?: unknown; description?: string }[];
+      heard.console.push(
+        `${String(params.type)}: ${args.map((arg) => String(arg.value ?? arg.description)).join(" ")}`,
+      );
+    } else if (method === "Runtime.exceptionThrown") {
+      heard.console.push(
+        `exception: ${JSON.stringify(params.exceptionDetails)}`,
+      );
+    } else if (method === "Network.responseReceived") {
+      const response = params.response as { url: string; status: number };
+      heard.requests.push(`${response.status} ${response.url}`);
+    } else if (method === "Network.loadingFailed") {
+      heard.requests.push(
+        `failed ${String(params.errorText)} ${String(params.requestId)}`,
+      );
+    }
+  });
+  await page("Runtime.enable");
+  await page("Network.enable");
+  await page("Page.enable");
+  await page("Page.addScriptToEvaluateOnNewDocument", {
+    source:
+      "window.__shift = 0; new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shift += entry.value; }).observe({ type: 'layout-shift', buffered: true });",
+  });
   return {
-    page: (method, params) => send(method, params, String(sessionId)),
+    page,
     on: (handler) => handlers.push(handler),
+    heard,
     close: () => {
       socket.send(JSON.stringify({ id: 0, method: "Browser.close" }));
       setTimeout(() => {
@@ -135,12 +189,12 @@ export async function evaluate<Value>(page: Send, expression: string) {
 export async function waitFor(
   page: Send,
   expression: string,
-  timeout = 30_000,
+  timeout = 15_000,
 ) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
-    if (await evaluate<boolean>(page, expression)) return;
-    await sleep(200);
+    if (await evaluate<boolean>(page, expression).catch(() => false)) return;
+    await sleep(100);
   }
   throw new Error(`Timed out waiting for ${expression}`);
 }
@@ -164,4 +218,18 @@ export async function press(page: Send, key: "Tab" | "Enter", modifiers = 0) {
     windowsVirtualKeyCode: code,
     modifiers,
   });
+}
+
+/** Takes the screen as a PNG. */
+export async function screenshot(page: Send) {
+  const { data } = await page("Page.captureScreenshot", { format: "png" });
+  return Buffer.from(String(data), "base64");
+}
+
+/** Writes a file under the run's out folder. */
+export function keep(name: string, data: string | Uint8Array) {
+  const path = join(out, name);
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, data);
+  return path;
 }
