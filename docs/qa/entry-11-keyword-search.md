@@ -161,7 +161,9 @@ Browser checks: `qa/browser/checks.ts` has the group `search` (14 checks at each
 
 ## Gates
 
-GATES
+- `npm run lint`, `npm run typecheck`, `npm run build`: green. `npm run evals` in CI writes the committed files byte for byte.
+- **CI.** Run [52483848160](https://github.com/KaneNguyen03/contact-sheet/actions/runs/52483848160): `lint`, `types`, `test` and `evals` green; `browser` red on 13 of the 15 pictures only, 214 of 227 checks passed, since the pages had changed. That run also showed a fault of this entry: a file named after an address with `?` made the runner refuse the whole artefact, so a red run would have left nothing to read. Fixed in the next commit. The thirteen reference pictures come from the artefact of run [52484492280](https://github.com/KaneNguyen03/contact-sheet/actions/runs/52484492280); each was looked at.
+- The run of the last commit and three runs of `npm test` on it, one after the other, are in the pull request's comment "logs", since a log cannot name the commit that holds it.
 
 ## Not verified
 
