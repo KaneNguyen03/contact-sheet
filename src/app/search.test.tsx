@@ -63,7 +63,9 @@ describe("the search page", () => {
       /<h1 class="results-title" id="results-title" tabindex="-1">“<bdi>market<\/bdi>”<\/h1>/u,
     );
     expect(html).toContain('value="market"');
-    expect(html).toMatch(/40 photos have.*market.*Not searched: .*the/su);
+    expect(html).toMatch(
+      /40 photos have the word “<bdi>market<\/bdi>” · Not searched: “<bdi>the<\/bdi>”/su,
+    );
     expect(html.match(/<li class="frame">/gu)).toHaveLength(18);
     expect(html).toContain(
       '<p class="match-detail">Title has “Kitchen at Bangkok <mark>Market</mark>”</p>',
@@ -120,9 +122,7 @@ describe("the search page", () => {
     );
     expect(html).toContain("The search did not work.");
     expect(html).toContain("The search had a problem on its side.");
-    expect(html).toContain(
-      "The collection and every photo&#x27;s page still work.",
-    );
+    expect(html).toContain("The collection and every photo’s page still work.");
     expect(html).toContain("Try again</button>");
     expect(html).not.toContain("No photos");
     expect(html).toContain("The search for “market” did not work.");

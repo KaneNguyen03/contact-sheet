@@ -924,12 +924,12 @@ async function search({ page, on, check, provokes }: Session, width: number) {
     )) && (await evaluate(page, `${box}.value`)) === wide,
     `scroll ${savedY} -> ${await scrollY(page)}`,
   );
-  await evaluate(page, "history.back()");
+  await evaluate(page, "setTimeout(() => history.back(), 0)");
   const earlier = await until(
     page,
     `${showsResults(narrow, narrowFound.total)} && ${box}.value === ${JSON.stringify(narrow)}`,
   );
-  await evaluate(page, "history.forward()");
+  await evaluate(page, "setTimeout(() => history.forward(), 0)");
   await check(
     "back returns to the earlier words and forward to the later ones, place kept",
     earlier &&
@@ -1063,7 +1063,7 @@ async function search({ page, on, check, provokes }: Session, width: number) {
     page,
     `location.pathname === '/photo/${frame.slice(6)}' && document.activeElement?.tagName === 'H1'`,
   );
-  await evaluate(page, "history.back()");
+  await evaluate(page, "setTimeout(() => history.back(), 0)");
   await check(
     "by keyboard alone: Tab to the box, type, Enter, Tab to a result, Enter opens it, back returns to it",
     tabs < 20 &&

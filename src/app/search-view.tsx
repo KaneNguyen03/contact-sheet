@@ -148,8 +148,9 @@ export function SearchView({
         {answered && answered.total > 0 ? (
           <p className="section-meta">
             {count(answered.total)}{" "}
-            {answered.total === 1 ? "photo has" : "photos have"} any of these
-            words: {listed(answered.words, "or")}
+            {answered.total === 1 ? "photo has" : "photos have"}{" "}
+            {answered.words.length === 1 ? "the word" : "any of these words:"}{" "}
+            {listed(answered.words, "or")}
             {answered.ignored.length ? (
               <> · Not searched: {listed(answered.ignored, "and")}</>
             ) : null}
@@ -218,7 +219,7 @@ export function SearchView({
               </>
             }
           >
-            {reasonOf(state.failure)} The collection and every photo's page
+            {reasonOf(state.failure)} The collection and every photo’s page
             still work.
           </Panel>
         ) : null}
