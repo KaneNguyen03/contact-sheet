@@ -18,6 +18,7 @@ case "$1" in
   14) sed -i 's|href="#main"|href="#mian"|' src/app/views.tsx ;;
   15) sed -i 's|const afterCursor = "coalesce((SELECT position FROM images WHERE id = ?1), 0)";|const afterCursor = "coalesce((SELECT 0 FROM images WHERE id = ?1), 0)";|' worker/gallery.ts ;;
   16) sed -i 's|                alt={describe(frame.caption)}|                alt=""|' src/app/views.tsx ;;
+  17) perl -0pi -e 's|              src=\{large.src\}\n              width=\{large.width\}\n              height=\{large.height\}\n|              src={large.src}\n|' src/app/views.tsx ;;
   *) echo "no broken site $1"; exit 2 ;;
 esac
 git diff --stat
