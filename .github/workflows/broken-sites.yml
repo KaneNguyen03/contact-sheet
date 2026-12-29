@@ -17,6 +17,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { site: "01", expect: failure }
+          - { site: "02", expect: failure }
+          - { site: "03", expect: failure }
+          - { site: "04", expect: failure }
+          - { site: "05", expect: failure }
+          - { site: "06", expect: failure }
+          - { site: "07", expect: failure }
+          - { site: "08", expect: failure }
+          - { site: "09", expect: failure }
+          - { site: "10", expect: failure }
+          - { site: "11", expect: failure }
+          - { site: "12", expect: failure }
+          - { site: "13", expect: failure }
+          - { site: "14", expect: failure }
+          - { site: "15", expect: failure }
+          - { site: "16", expect: success }
           - { site: "17", expect: failure }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -47,5 +63,41 @@ jobs:
         if: always()
         with:
           name: broken-${{ matrix.site }}
+          path: qa/browser/out/
+          if-no-files-found: warn
+
+  ten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run seed:browser
+      - run: |
+          ./node_modules/.bin/vite preview --port 4173 --strictPort > qa/browser/preview.log 2>&1 &
+          for second in $(seq 1 90); do
+            curl -sf http://localhost:4173/api/photos > /dev/null && exit 0
+            sleep 1
+          done
+          exit 1
+      - run: npm run test:browser
+        env:
+          CHROME: google-chrome
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: ten-${{ matrix.run }}
           path: qa/browser/out/
           if-no-files-found: warn
