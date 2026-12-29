@@ -337,6 +337,18 @@ async function mouse({ page, check }: Session, width: number) {
     (await evaluate(page, "document.title")) ===
       "Photo not found · Contact Sheet",
   );
+  await open(page, `/photo/${square}`);
+  await waitFor(
+    page,
+    "!!document.querySelector('.photo-figure img')?.complete",
+  );
+  await settled(page);
+  const photoShift = await evaluate<number>(page, "window.__shift");
+  await check(
+    "the photo page does not jump",
+    photoShift < 0.05,
+    `layout shift ${photoShift.toFixed(4)}`,
+  );
   await open(page, `/photo/${tall}`);
   await waitFor(
     page,
@@ -565,7 +577,7 @@ async function network({ page, on, check }: Session, width: number) {
 const accessRules = `(() => {
   const problems = [];
   const hidden = (el) => !!el.closest('[aria-hidden=true], .visually-hidden') || getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0;
-  const name = (el) => ((el.getAttribute('aria-label') || el.textContent || '').trim() || [...el.querySelectorAll('img')].map((i) => i.alt).join(' ').trim());
+  const name = (el) => { const copy = el.cloneNode(true); copy.querySelectorAll('[aria-hidden=true]').forEach((n) => n.remove()); return (el.getAttribute('aria-label') || copy.textContent || '').trim() || [...copy.querySelectorAll('img')].map((i) => i.alt).join(' ').trim(); };
   for (const el of document.querySelectorAll('a[href], button')) if (!hidden(el) && !name(el)) problems.push('a control without a name: ' + el.outerHTML.slice(0, 90));
   for (const img of document.querySelectorAll('img')) if (!img.hasAttribute('alt')) problems.push('a picture without alt: ' + img.src.slice(-40));
   if (document.querySelectorAll('main').length !== 1) problems.push('main is not one');
