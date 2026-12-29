@@ -11,6 +11,8 @@ Every search method in Contact Sheet is scored by this harness before it ships (
 | `evals/harness/harness.ts`          | Loads the golden files, runs a method over one part, groups and scores the queries.                                      |
 | `evals/harness/bootstrap.ts`        | The seeded random number generator and the bootstrap.                                                                    |
 | `evals/harness/baselines.ts`        | The random and word-overlap baselines, and the random baseline's expected scores.                                        |
+| `evals/harness/keyword.ts`          | The method `keyword`: the application's own keyword search ([Keyword](#baselines)).                                      |
+| `evals/harness/keyword-tuning.ts`   | The variants of keyword search tried on the tuning part; prints their table and reads no test query.                     |
 | `evals/harness/compare.ts`          | The comparison of two results files with a paired bootstrap.                                                             |
 | `evals/harness/rag-checks.ts`       | The deterministic RAG checks and the two fake answerers.                                                                 |
 | `evals/harness/methods.ts`          | The methods the harness scores and pools for the hand-checked set.                                                       |
@@ -21,7 +23,8 @@ Every search method in Contact Sheet is scored by this harness before it ships (
 ## How to run
 
 ```sh
-npm run evals    # score both baselines and both fake answerers on both parts; write evals/results/ and docs/evals/results.md
+npm run evals    # score every registered method and both fake answerers on both parts; write evals/results/ and docs/evals/results.md
+node evals/harness/keyword-tuning.ts    # what was tried for keyword search, on the tuning part only
 npm run evals -- compare evals/results/random.test.json new.json    # exit 1 on a drop of more than 2 points of macro nDCG@10
 ```
 
@@ -50,8 +53,14 @@ The orders a method can see, and what they tell it:
 
 What holds by convention only:
 
-- A method must not read `evals/golden/`, `docs/data/manifest.jsonl` or the label vocabulary. The harness cannot stop one that does; given `queryImageId`, it could look up that photo's labels and score near-perfectly, and an import review would not see a file read. Entry 11, the first real method, must make this hold by construction, for example with a `no-restricted-imports` lint rule and no file-system access from method modules ([golden.md](golden.md#what-entry-9-must-not-guess): labels are ground truth).
-- A method must not use the golden split: it must not compute from the public seed which part a photo's paraphrase query would fall in (see "Parts" above). Entry 11's import and file-access guard would not catch this, since it needs only a hash function and the seed published in `evals/golden/build.ts` and `build.json`. Entry 13's check below is the guard.
+- A method must not read `evals/golden/`, `docs/data/manifest.jsonl` or the label vocabulary ([golden.md](golden.md#what-entry-9-must-not-guess): labels are ground truth). Given `queryImageId`, one that did could look up that photo's labels and score near-perfectly. The guard is a lint pass of its own, `eslint.methods.config.js`, run by `npm run lint` on every module the registered methods are built from (`eslint-rules/method-modules.ts`), with inline configuration ignored, so no comment can switch it off. It refuses:
+  - every import but a sibling module, `node:sqlite` and `node:crypto`; so no file system, process, network or package, by any spelling (`require`, `import()`, `import x = require()`);
+  - any import that names `golden/` (but `golden/text.ts`, the word-overlap baseline's stemmer and stop words, which holds no query), `data/`, a manifest or the vocabulary;
+  - the globals that lead to them: `process`, `globalThis`, `fetch`, `eval`, `Function`, `import.meta` and the like, and `getBuiltinModule` or `constructor` on anything;
+  - a `node:sqlite` database on a file, by `new DatabaseSync(path)`, another name for it, the whole namespace, or an `ATTACH` written in the source.
+  - `evals/harness/guard.test.ts` holds 24 bends that try, and follows every import from `evals/harness/methods.ts`: a method that reaches a module outside the list, or a package, fails the test, so a new method cannot stay unguarded.
+  - What it does not catch: an `ATTACH` put together from pieces, or code reached through a property computed at run time. Those are deliberate acts, not slips; a reviewer reads method modules for them.
+- A method must not use the golden split: it must not compute from the public seed which part a photo's paraphrase query would fall in (see "Parts" above). The import and file-access guard above would not catch this, since it needs only a hash function and the seed published in `evals/golden/build.ts` and `build.json`. Entry 13's check below is the guard.
 
 ## Metrics
 
@@ -125,7 +134,9 @@ So the rule of entry 13, "more than two points below the committed baseline fail
 
 `expectedRandomScores` computes these. A test checks them against the exact mean over every ordering of corpora of 4 to 6 photos, and another against the random baseline averaged over 100 seeds on all three types. [results.md](results.md) shows the expected value of each metric on the label queries beside the committed measurement and its interval; all six lie inside. Label queries are the type where a single run can show this: on paraphrase queries a random run finds the one relevant photo in about 0.3 percent of queries, so one run often finds none and its interval is [0, 0].
 
-**Word overlap.** Ranks the searchable photos by the number of distinct content-word stems of the query that occur in the photo's title and caption (the stemmer and stop words of `evals/golden/text.ts`), ties by identifier, and returns at most ten photos that share at least one stem. No index, no weighting, no library: a floor, not the application's keyword search (entry 11). It takes text only, so it is not applicable to image queries.
+**Word overlap.** Ranks the searchable photos by the number of distinct content-word stems of the query that occur in the photo's title and caption (the stemmer and stop words of `evals/golden/text.ts`), ties by identifier, and returns at most ten photos that share at least one stem. No index, no weighting, no library: a floor, not the application's keyword search. It takes text only, so it is not applicable to image queries.
+
+**Keyword.** The application's search by words ([data-model.md](../data-model.md#the-search)): the Worker's own words, table definition, weights and ranking statement from `worker/keyword.ts`, run over an in-memory SQLite copy of `search_fts` and `images` filled with the corpus. `seed/cost.test.ts` holds it to the local Worker: for all 600 text queries both give the same ten photos in the same order. It takes text only.
 
 ## RAG checks
 
@@ -175,6 +186,5 @@ The golden builder puts every query in the tuning part (about 40 percent) or the
 ## Left for later entries
 
 - After entry 12: the owner labels the hand-checked set ([hand-checked.md](hand-checked.md#how-to-label-in-an-hour)). Entry 10 built the pooling, the page, the ingest, and the harness side: it reads the file, reports the three hand-checked groups and, for each method, the share of its first ten results the owner judged.
-- Entry 11: make "a method reads no golden file, manifest label or vocabulary" hold by construction (see "What a method is told").
 - Entry 13: run the comparison command as a CI gate against the committed baseline, fail on defects above 0, and flag a method whose test and tuning results move in opposite directions on the same query type, the trace a method that uses the golden split leaves (see "Parts" under "What a method is told").
 - Entries 19 and 21: produce transcripts from the real answer path for these checks, with `refusalSentence` and the canary in the system prompt.

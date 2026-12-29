@@ -16,6 +16,10 @@ Golden build `25b2918f3cbf`, seed `contact-sheet-evals`, 10000 bootstrap replica
 | word-overlap | Paraphrase                       | 177     | 177    | none    | 19.77 [14.12, 25.99] | 12.30 [8.49, 16.53]  | 9.96 [6.44, 13.88]   |
 | word-overlap | Image                            |         |        |         | not applicable       | not applicable       | not applicable       |
 | word-overlap | Macro (label, paraphrase)        | 365     | 365    | none    | 13.80 [10.91, 16.94] | 17.50 [14.87, 20.24] | 25.94 [22.55, 29.51] |
+| keyword      | Label                            | 188     | 188    | none    | 9.08 [7.56, 10.65]   | 26.32 [22.48, 30.23] | 46.17 [40.14, 52.20] |
+| keyword      | Paraphrase                       | 177     | 177    | none    | 21.47 [15.25, 27.68] | 13.47 [9.43, 17.78]  | 10.98 [7.24, 15.03]  |
+| keyword      | Image                            |         |        |         | not applicable       | not applicable       | not applicable       |
+| keyword      | Macro (label, paraphrase)        | 365     | 365    | none    | 15.27 [12.22, 18.41] | 19.89 [17.04, 22.78] | 28.58 [24.93, 32.22] |
 
 Highest Recall@10 any method can reach on this part, because most label and image queries have more than ten relevant photos: label 51.44, paraphrase 100.00, image 17.27.
 
@@ -31,6 +35,10 @@ Highest Recall@10 any method can reach on this part, because most label and imag
 | word-overlap | Paraphrase                       | 123     | 123    | none    | 17.07 [10.57, 24.39] | 10.15 [6.07, 14.78]  | 8.02 [4.40, 12.26]   |
 | word-overlap | Image                            |         |        |         | not applicable       | not applicable       | not applicable       |
 | word-overlap | Macro (label, paraphrase)        | 235     | 235    | none    | 12.71 [9.42, 16.33]  | 17.54 [14.49, 20.80] | 27.67 [23.43, 32.07] |
+| keyword      | Label                            | 112     | 112    | none    | 9.03 [6.99, 11.33]   | 26.92 [22.10, 31.91] | 47.88 [39.86, 55.61] |
+| keyword      | Paraphrase                       | 123     | 123    | none    | 21.14 [13.82, 28.46] | 13.07 [8.23, 18.30]  | 10.67 [6.15, 15.64]  |
+| keyword      | Image                            |         |        |         | not applicable       | not applicable       | not applicable       |
+| keyword      | Macro (label, paraphrase)        | 235     | 235    | none    | 15.08 [11.35, 18.91] | 19.99 [16.55, 23.58] | 29.28 [24.69, 33.85] |
 
 Highest Recall@10 any method can reach on this part, because most label and image queries have more than ten relevant photos: label 51.37, paraphrase 100.00, image 20.06.
 
