@@ -14,7 +14,7 @@ export const openingFrames: readonly string[] = [
   "a7ef896a264feb39",
   "baa017889aa1a1c0",
   "81e13017555bc0ae",
-  "056072cfea1a3e86",
+  "cc97b7415677f45c",
   "041dfed0b8af491e",
   "d2f0951745f103aa",
   "ddb780c7d2a08b9f",

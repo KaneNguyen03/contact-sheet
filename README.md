@@ -17,6 +17,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - **The hand-checked set's tools.** 50 queries written as a visitor would type them, 5 in Vietnamese and 20 with a query photo; pooling; a labelling page in one HTML file that needs no server; and the ingest of its labels.
 - **The database and the pictures behind an API.** A D1 schema whose checks, foreign keys and triggers refuse a wrong row on their own, a seed that puts the 3,850 searchable photos into D1 and their pictures into R2 (26,738 rows written; a second run writes nothing), and a read-only API: gallery pages with filters and counts, one photo with its attribution, and the pictures with caching, conditional and range requests. It runs on the local `workerd` runtime; no Cloudflare account is used yet. [data-model.md](docs/data-model.md)
 - **The gallery and the photo page.** The collection in numbered frames, 18 a page, with the nine filter chips and their counts; the next page by a button; each photo with the credit line its licence asks for, its facts, caption and labels; every loading, empty, failed and offline state said in words; back, forward and reload keep the place in the list. No router package, no search box until search exists. [front-end.md](docs/front-end.md), [screenshots](docs/design/screenshots/app/README.md)
+- **Tested as a visitor uses it.** Every pull request runs the site in a real Chrome on the local `workerd` runtime: every path at 390 and 1440 pixels by mouse and by keyboard, back, forward and reload, the network gone and back, what is announced, the accessibility rules a program can check, and ten pages compared with reference pictures. A failed run leaves a picture of the moment, the console and the requests. [QA log](docs/qa/entry-07-browser.md)
 
 ## Not built yet
 
@@ -24,7 +25,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - Answers: no language model is called anywhere. The RAG checks have only run against two fake answerers.
 - Labels for the 50 hand-checked queries. Labelling waits for vector search, because today's pool comes from the two baselines and is mostly noise.
 - The platform spike (entry 4): the embedding model's retrieval quality, latency and CPU time on Workers are unknown.
-- The application's pages beyond the gallery and the photo page: `/evals`, `/status` and the attribution page (entries 18, 24 and 31); end-to-end tests, tracing and the budget guard (entries 7, 22 and 24).
+- The application's pages beyond the gallery and the photo page: `/evals`, `/status` and the attribution page (entries 18, 24 and 31); tracing and the budget guard (entries 22 and 24).
 - Sign-in, uploads, comments and moderation. Nothing is deployed.
 
 ## How it works
@@ -82,3 +83,4 @@ npm run evals
 - Photos: each listed by Open Images as [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), by the author its manifest row names; Open Images gives no warranty on any photo's licence. `npm run ingest` downloads them. The repository holds only the 29 the mock-ups use, credited in [CREDITS.md](docs/design/mockups/CREDITS.md), and three more inside two screenshots of the labelling page, credited in [`docs/qa/entry-10/CREDITS.md`](docs/qa/entry-10/CREDITS.md). [data/README.md](docs/data/README.md#attribution-the-application-must-show) gives the credit line each photo needs.
 - Captions (Localized Narratives) and labels (Open Images V7): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Google LLC.
 - Fonts: Be Vietnam Pro and IBM Plex Mono under the SIL Open Font License, each with its licence text in `src/styles/fonts/`.
+- Test only: [axe-core](https://github.com/dequelabs/axe-core) 4.14.1, under the Mozilla Public License 2.0, a development dependency injected into the browser checks; nothing of it reaches the built site, and a check says so.

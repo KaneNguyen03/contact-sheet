@@ -2,6 +2,8 @@
 
 Real pages, not mock-ups: the built application served by `vite preview` on the local `workerd` runtime, with the collection seeded from the data folder (3,850 photos), taken in headless Chrome through the DevTools protocol at one device pixel per CSS pixel. Pictures marked "whole page" show the page from top to bottom; the others show one screen of it. Each is stored as a palette PNG. [CREDITS.md](CREDITS.md) gives the credit line of every photo they show.
 
+These pictures are of entry 6. Entry 7 changed one thing they show: opening frame 009, candied fruit tagged "Hawker", is now pork barbecue skewers tagged "Satay" ([data-model.md](../../../data-model.md#tag)). The pages as they are now, on the browser checks' 27 photos, are the reference pictures in [`qa/browser/pictures/`](../../../../qa/browser/pictures), which every pull request compares with.
+
 The states that need a fault were made by answering one request in the browser instead of the Worker; the request and the answer are named under each picture. Nothing else was changed.
 
 ## Gallery

@@ -12,6 +12,7 @@ import { createGallery, type Gallery } from "./gallery";
 import {
   follow,
   keepPlace,
+  keepScroll,
   placeHere,
   routeOf,
   useAddress,
@@ -81,6 +82,8 @@ function GalleryPage({
   useEffect(() => {
     void gallery.show(filter, placeHere().pages ?? 1);
   }, [gallery, filter]);
+
+  useEffect(() => keepScroll(), []);
 
   useEffect(() => {
     if (state.status === "ready" && state.filter === filter) {

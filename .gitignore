@@ -4,3 +4,5 @@ dist/
 .dev.vars*
 .env*
 evals/results/run.json
+qa/browser/out/
+qa/browser/preview.log

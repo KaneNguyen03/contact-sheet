@@ -24,7 +24,7 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 - `migrations/`: the D1 schema as SQL migrations, applied in order by Wrangler.
 - `seed/`: the seed of the local database and bucket (`npm run seed`) and its tests.
 - `src/`: the React single-page application, served as Workers static assets.
-- `qa/browser/`: the browser checks of entry 6 (behaviour, keyboard, forward, restore, reflow, attacks), run by hand against a served build: `CHROME=<a Chrome or Chrome headless shell binary> node qa/browser/checks.ts all`, with `BASE` for another address than `vite preview`'s. No package; entry 7's end-to-end tests replace them.
+- `qa/browser/`: the end-to-end checks of entry 7, run by the CI job `browser` on every pull request: `cdp.ts` drives a Chrome over its debugging port with Node's own WebSocket (no package), `checks.ts` holds every check and compares pages with the reference pictures in `pictures/`, and `seed.ts` seeds the photos whose pictures are committed. Locally: `npm run build`, `npm run seed:browser` (it replaces the local collection; `--persist-to <folder>` writes elsewhere), serve the build, then `CHROME=<a Chrome binary> npm run test:browser [group…]`, with `BASE` for another address than `vite preview`'s. [docs/qa/entry-07-browser.md](docs/qa/entry-07-browser.md) says how a picture is updated and what a failed run leaves.
 - `eslint-rules/`: the local ESLint rule `no-comments` and its tests. At the root, `eslint.no-comments.config.js` runs the rule, and `eslint.config.js` registers it and holds the ignores both passes share.
 - `ingest/`: the offline dataset ingestion script (`npm run ingest`).
 - `evals/golden/`: the golden dataset builder (`npm run golden`), its written inputs (`authored/`) and the files it builds (`data/`).
@@ -52,4 +52,4 @@ Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the `typecheck
 3. Title: `type(scope): subject`. Body: at most 40 lines, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`. Put long logs in a pull request comment and link them.
 4. Nothing internal in public: no private server address or port, private link, machine name or credential in code, a commit message, a pull request, a comment or a saved log. Every pushed commit is public for good.
 5. Keep test logs under `docs/qa/` or as CI artefacts.
-6. CI runs the jobs `lint`, `types` and `test`. All three must pass.
+6. CI runs the jobs `lint`, `types`, `test`, `evals` and `browser`. All must pass.

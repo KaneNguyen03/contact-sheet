@@ -55,6 +55,32 @@ export const placeHere = (): Place =>
 export const keepPlace = (place: Place) =>
   window.history.replaceState({ ...placeHere(), ...place }, "");
 
+/**
+ * Keeps the scroll in the history entry once scrolling has stopped and when
+ * the page is hidden or left, so a reload, a tab opened again and a page a
+ * phone threw away all come back to it.
+ */
+export function keepScroll(settle = 200) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const keep = () => keepPlace({ scrollY: Math.round(window.scrollY) });
+  const scrolled = () => {
+    clearTimeout(timer);
+    timer = setTimeout(keep, settle);
+  };
+  const hidden = () => {
+    if (document.visibilityState === "hidden") keep();
+  };
+  window.addEventListener("scroll", scrolled, { passive: true });
+  window.addEventListener("pagehide", keep);
+  document.addEventListener("visibilitychange", hidden);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("scroll", scrolled);
+    window.removeEventListener("pagehide", keep);
+    document.removeEventListener("visibilitychange", hidden);
+  };
+}
+
 /** Opens an address in this page: the scroll of the page left is kept in its history entry. */
 export function navigate(href: string, place: Place = {}) {
   keepPlace({ scrollY: window.scrollY, ...place });
