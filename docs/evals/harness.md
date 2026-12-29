@@ -28,7 +28,7 @@ node evals/harness/keyword-tuning.ts    # what was tried for keyword search, on 
 npm run evals -- compare evals/results/random.test.json new.json    # exit 1 on a drop of more than 2 points of macro nDCG@10
 ```
 
-A run takes about 6 seconds and reads no network. Two runs write byte-identical files.
+A run takes under half a minute on two loaded cores and reads no network. Two runs write byte-identical files.
 
 ## How to add a method
 
