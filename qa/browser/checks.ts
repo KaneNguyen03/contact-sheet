@@ -843,6 +843,8 @@ async function search({ page, on, check, provokes }: Session, width: number) {
   await scheme(page, "light");
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
+  await evaluate(page, "scrollTo(0, 200)");
+  await waitFor(page, "scrollY === 200");
   for (const letter of narrow) {
     await evaluate(page, `${box}.focus()`);
     await page("Input.insertText", { text: letter });
@@ -861,6 +863,11 @@ async function search({ page, on, check, provokes }: Session, width: number) {
       asked.length === 1 &&
       JSON.stringify(await foundIds(page)) === JSON.stringify(firstPage),
     `${whileTyping} asked while typing, ${asked.length} in all, focus ${await active(page)}`,
+  );
+  await check(
+    "a search made from a page scrolled down starts at the top of its own",
+    await until(page, "scrollY === 0", 2_000),
+    `scroll ${await scrollY(page)}`,
   );
   await check(
     "the page and its title name the words, and the live region says how many were found",
@@ -945,7 +952,7 @@ async function search({ page, on, check, provokes }: Session, width: number) {
     "nothing found names the words and offers ways on, and does not look like a failure",
     (await until(
       page,
-      `document.querySelector('.results .panel-title')?.textContent === 'No photos for “${lost}”.' && document.querySelectorAll('.results .sheet').length === 0`,
+      `document.querySelector('.results .panel-title')?.textContent === 'No photos found for “${lost}”.' && document.querySelectorAll('.results .sheet').length === 0`,
     )) &&
       (await resultsSay(page)) === `No photos found for “${lost}”.` &&
       (await evaluate(
@@ -1042,6 +1049,37 @@ async function search({ page, on, check, provokes }: Session, width: number) {
       !failedText.includes("No photos") &&
       (await until(page, showsResults(narrow, narrowFound.total))),
     failedSays,
+  );
+  const offline =
+    "offline, a search says the site could not be reached and promises nothing else works; back online, Try again brings it";
+  provokes(offline, /^failed net::ERR_INTERNET_DISCONNECTED /);
+  const connect = (up: boolean) =>
+    page("Network.emulateNetworkConditions", {
+      offline: !up,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+  await connect(false);
+  await type(page, lost);
+  await press(page, "Enter");
+  const unreached = await until(
+    page,
+    "document.querySelector('.results .panel-text')?.textContent === 'The site could not be reached; you may be offline. No answer came, so this does not say whether a photo matches.'",
+  );
+  await connect(true);
+  await evaluate(
+    page,
+    "document.querySelector('.results .panel .button-primary').click()",
+  );
+  await check(
+    offline,
+    unreached &&
+      (await until(
+        page,
+        `document.querySelector('.results .panel-title')?.textContent === 'No photos found for “${lost}”.'`,
+      )),
+    await resultsSay(page),
   );
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
@@ -1576,7 +1614,7 @@ const groups: Record<string, () => Promise<void>> = {
   },
   search: async () => {
     for (const width of [390, 1440])
-      await session(`search-${width}`, 14, (s) => search(s, width));
+      await session(`search-${width}`, 16, (s) => search(s, width));
   },
   reflow: () => session("reflow", 21, reflow),
   attacks: () => session("attacks", 8, attacks),

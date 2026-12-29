@@ -3,13 +3,13 @@ import type { Failure } from "./api";
 import { Icon } from "./icon";
 import { SearchBox } from "./search-box";
 import type { SearchState } from "./search";
-import { count, longestSearch } from "./text";
+import { count, isUndivided, longestSearch } from "./text";
 import { FrameView, More, nextRange, Skeletons, type Open } from "./views";
 
 const searchFailure: Record<Exclude<Failure, "refused">, string> = {
-  offline: "You seem to be offline.",
+  offline: "The site could not be reached; you may be offline.",
   missing: "The search did not answer at its address.",
-  server: "The search had a problem on its side.",
+  server: "Something failed on the site’s side.",
 };
 
 const reasonOf = (failure: Failure | null) =>
@@ -22,6 +22,36 @@ const listed = (words: readonly string[], last: string) =>
       <bdi>{word}</bdi>”
     </Fragment>
   ));
+
+const startsAgain =
+  "The next page could not go on from there, so the results start again.";
+
+const wholeRuns =
+  "Text such as Chinese, Japanese, Korean or Thai is not divided into words here: type the whole run of letters, as a title or caption has it.";
+
+const formsShown = 3;
+
+const otherForms = (state: SearchState, words: readonly string[]) =>
+  [
+    ...new Set(
+      state.photos.flatMap((photo) =>
+        (photo.found?.runs ?? [])
+          .filter((_, index) => index % 2)
+          .map((form) => form.normalize("NFC").toLowerCase()),
+      ),
+    ),
+  ]
+    .filter((form) => !words.includes(form))
+    .slice(0, formsShown);
+
+function LeftOut({ words, why }: { words: readonly string[]; why: string }) {
+  return words.length ? (
+    <>
+      {listed(words, "and")} {words.length === 1 ? "is" : "are"} left out:{" "}
+      {why}{" "}
+    </>
+  ) : null;
+}
 
 /** The one sentence a search's live region says for its state, so a screen reader hears each result, page and failure once. */
 export function searchAnnouncement(state: SearchState, query: string) {
@@ -49,9 +79,7 @@ export function searchAnnouncement(state: SearchState, query: string) {
     return `Nothing in “${query}” is a word to search.`;
   }
   if (total === 0) return `No photos found for “${query}”.`;
-  const restart = state.restarted
-    ? "The collection changed while you were looking, so the results start again. "
-    : "";
+  const restart = state.restarted ? `${startsAgain} ` : "";
   return `${restart}${count(total)} ${total === 1 ? "photo" : "photos"} found for “${query}”; ${count(state.photos.length)} shown.`;
 }
 
@@ -127,6 +155,8 @@ export function SearchView({
   const answered = current ? state.answered : null;
   const photos = current ? state.photos : [];
   const failed = current && state.status === "failed";
+  const forms = answered ? otherForms(state, answered.words) : [];
+  const undivided = answered?.words.some(isUndivided) ?? false;
   return (
     <>
       <section className="page results-head" aria-labelledby="results-title">
@@ -148,19 +178,21 @@ export function SearchView({
         {answered && answered.total > 0 ? (
           <p className="section-meta">
             {count(answered.total)}{" "}
-            {answered.total === 1 ? "photo has" : "photos have"}{" "}
-            {answered.words.length === 1 ? "the word" : "any of these words:"}{" "}
+            {answered.total === 1 ? "photo matches" : "photos match"}{" "}
             {listed(answered.words, "or")}
+            {forms.length ? <>, counting {listed(forms, "and")} too</> : null}
             {answered.ignored.length ? (
               <> · Not searched: {listed(answered.ignored, "and")}</>
             ) : null}
           </p>
         ) : null}
+        {answered && answered.total > 0 && undivided ? (
+          <p className="section-meta">{wholeRuns}</p>
+        ) : null}
         {query ? null : (
           <p className="panel-text">
-            Type what you would like to see: a dish, an ingredient, a place, a
-            colour. The words are looked up in each photo's title, caption and
-            comments.
+            Type a dish or an ingredient. The words are looked up in each
+            photo’s title, caption and comments.
           </p>
         )}
       </section>
@@ -171,8 +203,7 @@ export function SearchView({
         {current && state.restarted ? (
           <p className="notice">
             <Icon name="alert" />
-            The collection changed while you were looking, so the results start
-            again.
+            {startsAgain}
           </p>
         ) : null}
         {loading ? (
@@ -197,7 +228,7 @@ export function SearchView({
             }
           >
             A search holds at most {longestSearch} characters; this one has{" "}
-            {count([...query].length)}. Fewer words find more.
+            {count([...query].length)}.
           </Panel>
         ) : null}
         {failed && state.failure !== "refused" ? (
@@ -219,8 +250,8 @@ export function SearchView({
               </>
             }
           >
-            {reasonOf(state.failure)} The collection and every photo’s page
-            still work.
+            {reasonOf(state.failure)} No answer came, so this does not say
+            whether a photo matches.
           </Panel>
         ) : null}
         {answered && answered.words.length === 0 ? (
@@ -238,14 +269,15 @@ export function SearchView({
               </>
             }
           >
-            {answered.ignored.length ? (
-              <>
-                {listed(answered.ignored, "and")}{" "}
-                {answered.ignored.length === 1 ? "is" : "are"} too common to
-                search.{" "}
-              </>
-            ) : null}
-            Type a dish, an ingredient, a place or a colour.
+            <LeftOut
+              words={answered.ignored.filter((word) => word.length > 1)}
+              why="everyday English words are not searched."
+            />
+            <LeftOut
+              words={answered.ignored.filter((word) => word.length === 1)}
+              why="a single letter is not searched."
+            />
+            Type a dish or an ingredient.
           </Panel>
         ) : null}
         {answered && answered.words.length > 0 && answered.total === 0 ? (
@@ -253,7 +285,7 @@ export function SearchView({
             icon="search"
             title={
               <>
-                No photos for “<bdi>{query}</bdi>”.
+                No photos found for “<bdi>{query}</bdi>”.
               </>
             }
             actions={
@@ -263,9 +295,22 @@ export function SearchView({
               </>
             }
           >
-            No title, caption or comment has{" "}
-            {answered.words.length === 1 ? "the word" : "any of the words"}{" "}
-            {listed(answered.words, "or")}. A slip in a word is not corrected.
+            {undivided ? (
+              <>
+                Nothing matches {listed(answered.words, "or")} as a whole word.{" "}
+                {wholeRuns}
+              </>
+            ) : (
+              <>
+                No title, caption or comment has{" "}
+                {answered.words.length === 1 ? "the word" : "any of the words"}{" "}
+                {listed(answered.words, "or")}. A slip in a word is not
+                corrected.
+              </>
+            )}
+            {answered.ignored.length ? (
+              <> Not searched: {listed(answered.ignored, "and")}.</>
+            ) : null}
           </Panel>
         ) : null}
         {photos.length ? (
@@ -283,7 +328,12 @@ export function SearchView({
           </ul>
         ) : null}
         {photos.length ? (
-          <More state={state} total={answered?.total} onMore={onMore} />
+          <More
+            state={state}
+            total={answered?.total}
+            reason={reasonOf(state.moreFailure)}
+            onMore={onMore}
+          />
         ) : null}
       </section>
     </>

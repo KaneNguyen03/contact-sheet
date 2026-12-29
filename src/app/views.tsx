@@ -157,7 +157,7 @@ export function Shell({
 const foundWhere: Record<Found["in"], string> = {
   title: "Title has",
   caption: "Caption has",
-  comments: "A comment has one of the words",
+  comments: "A comment matches",
 };
 
 function MatchDetail({ found }: { found: Found }) {
@@ -178,7 +178,7 @@ function MatchDetail({ found }: { found: Found }) {
   );
 }
 
-export const failureText: Record<Failure, string> = {
+const failureText: Record<Failure, string> = {
   offline: "You seem to be offline.",
   refused: "The gallery did not accept this request.",
   missing: "The gallery did not answer at its address.",
@@ -486,10 +486,12 @@ export function announcement(state: GalleryState) {
 export function More({
   state,
   total,
+  reason,
   onMore,
 }: {
   state: ListingState;
   total: number | undefined;
+  reason: string;
   onMore: () => void;
 }) {
   const shown = state.photos.length;
@@ -518,8 +520,8 @@ export function More({
       <div className="notice more-failed">
         <Icon name="alert" />
         <p>
-          Frames {nextRange(state, total)} did not load.{" "}
-          {failureText[state.moreFailure ?? "server"]} The frames above stay.
+          Frames {nextRange(state, total)} did not load. {reason} The frames
+          above stay.
         </p>
         <button
           className="button button-secondary"
@@ -659,7 +661,12 @@ export function GalleryView({
           </ul>
         ) : null}
         {state.status === "ready" && shown > 0 ? (
-          <More state={state} total={selected?.count} onMore={onMore} />
+          <More
+            state={state}
+            total={selected?.count}
+            reason={failureText[state.moreFailure ?? "server"]}
+            onMore={onMore}
+          />
         ) : null}
       </section>
     </>

@@ -35,7 +35,7 @@ export function SearchBox({
           name="q"
           value={words}
           maxLength={longestSearch}
-          placeholder="A dish, a place, a colour"
+          placeholder="A dish, an ingredient"
           autoComplete="off"
           onChange={(event) => onWords(event.target.value)}
         />
