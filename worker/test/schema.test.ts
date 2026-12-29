@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { labelsOf, startWorker } from "../../seed/fixtures.ts";
+import { labelsOf, searchDrift, startWorker } from "../../seed/fixtures.ts";
 
 let worker: Awaited<ReturnType<typeof startWorker>>;
 
@@ -310,6 +310,152 @@ describe("the schema keeps filters, counts and search true to the photos", () =>
     expect(await match("grilled")).toBe(0);
     await run("DELETE FROM image_sources WHERE image_id = 'aaaaaaaaaaaaaaaa'");
     expect((await run("SELECT rowid FROM search_fts")).results).toEqual([]);
+  });
+
+  it("keeps search_fts equal to the photos and their shown comments after every kind of write", async () => {
+    const db = worker.env.DB;
+    const other = "bbbbbbbbbbbbbbbb";
+    const writes: [string, () => Promise<unknown>][] = [
+      [
+        "a photo added",
+        async () => {
+          await source();
+          await image();
+          await source({ image_id: other });
+          await image({
+            position: 2,
+            id: other,
+            title: "Other",
+            large_sha256: "c".repeat(64),
+          });
+        },
+      ],
+      [
+        "a title changed",
+        () =>
+          run("UPDATE images SET title = 'Night stall' WHERE id = ?", other),
+      ],
+      [
+        "a caption changed",
+        () =>
+          run(
+            "UPDATE images SET caption = 'Pho in a bowl.' WHERE id = ?",
+            other,
+          ),
+      ],
+      [
+        "title and caption changed together",
+        () =>
+          run(
+            "UPDATE images SET title = 'Phở', caption = 'Broth.' WHERE id = ?",
+            other,
+          ),
+      ],
+      [
+        "labels changed",
+        () =>
+          run(
+            "UPDATE images SET labels = ? WHERE id = ?",
+            JSON.stringify([labelsOf.taco]),
+            other,
+          ),
+      ],
+      [
+        "a comment written",
+        () =>
+          run(
+            "INSERT INTO comments (image_id, body, created_at) VALUES (?, 'First word', '2026-12-27T10:00:00Z')",
+            other,
+          ),
+      ],
+      [
+        "a second comment written",
+        () =>
+          run(
+            "INSERT INTO comments (image_id, body, created_at) VALUES (?, 'Second word', '2026-12-27T10:01:00Z')",
+            other,
+          ),
+      ],
+      [
+        "a comment written as removed",
+        () =>
+          run(
+            "INSERT INTO comments (image_id, body, created_at, removed_at) VALUES (?, 'Never shown', '2026-12-27T10:02:00Z', '2026-12-27T10:02:00Z')",
+            other,
+          ),
+      ],
+      [
+        "a comment edited",
+        () =>
+          run(
+            "UPDATE comments SET body = 'First words' WHERE body = 'First word'",
+          ),
+      ],
+      [
+        "a comment removed",
+        () =>
+          run(
+            "UPDATE comments SET removed_at = '2026-12-27T11:00:00Z' WHERE body = 'Second word'",
+          ),
+      ],
+      [
+        "a removal undone",
+        () =>
+          run(
+            "UPDATE comments SET removed_at = NULL WHERE body = 'Second word'",
+          ),
+      ],
+      [
+        "a comment moved to another photo",
+        () =>
+          run(
+            "UPDATE comments SET image_id = 'aaaaaaaaaaaaaaaa' WHERE body = 'Second word'",
+          ),
+      ],
+      [
+        "a comment deleted",
+        () => run("DELETE FROM comments WHERE body = 'First words'"),
+      ],
+      [
+        "a photo removed with its comments",
+        () =>
+          run("DELETE FROM image_sources WHERE image_id = 'aaaaaaaaaaaaaaaa'"),
+      ],
+      [
+        "a photo deleted from images only",
+        () => run("DELETE FROM images WHERE id = ?", other),
+      ],
+    ];
+    for (const [write, apply] of writes) {
+      await apply();
+      expect({ write, drift: await searchDrift(db) }).toEqual({
+        write,
+        drift: [],
+      });
+    }
+    expect((await run("SELECT count(*) AS n FROM search_fts")).results).toEqual(
+      [{ n: 0 }],
+    );
+  });
+
+  it("sees search rows that drift from their photo", async () => {
+    const db = worker.env.DB;
+    await source();
+    await image();
+    await run("UPDATE search_fts SET title = 'Planted' WHERE rowid = 1");
+    expect(await searchDrift(db)).toEqual(["photo aaaaaaaaaaaaaaaa"]);
+    await run(
+      "UPDATE search_fts SET title = 'A stall', comments = 'Ghost' WHERE rowid = 1",
+    );
+    expect(await searchDrift(db)).toEqual(["photo aaaaaaaaaaaaaaaa"]);
+    await run("DELETE FROM search_fts WHERE rowid = 1");
+    await run(
+      "INSERT INTO search_fts (rowid, title, caption, comments) VALUES (9, 'Stray', 'Row', '')",
+    );
+    expect(await searchDrift(db)).toEqual([
+      "photo aaaaaaaaaaaaaaaa",
+      "search row 9",
+    ]);
   });
 
   it("keeps a comment written as removed, and a deleted one, out of keyword search", async () => {

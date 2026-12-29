@@ -9,6 +9,7 @@ import {
   entriesFrom,
   fixtureData,
   labelsOf,
+  searchDrift,
   startWorker,
   type ManifestFields,
 } from "./fixtures.ts";
@@ -198,6 +199,7 @@ describe("seed", () => {
       rowsWritten: 0,
       batches: 0,
     });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("stops before its budget, and the next run finishes with what one full run gives", async () => {
@@ -293,6 +295,7 @@ describe("seed", () => {
     expect(await all("SELECT rowid FROM search_fts")).toHaveLength(7);
     expect(await keysOf(droppedId)).toBe(0);
     expect(await counts()).toMatchObject({ all: 7, skewer: 3 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("updates a changed photo in place, keeps its comments and follows its new labels and caption", async () => {
@@ -338,6 +341,7 @@ describe("seed", () => {
       "SELECT rowid FROM search_fts WHERE search_fts MATCH 'night'",
     );
     expect(found).toHaveLength(1);
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("writes a credit correction that changes only the author and the profile link", async () => {
@@ -405,6 +409,7 @@ describe("seed", () => {
     expect(await all("SELECT rowid FROM search_fts")).toHaveLength(8);
     expect(await all("SELECT * FROM comments")).toEqual([]);
     expect(await counts()).toMatchObject({ all: 8, skewer: 4 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("puts the opening frames first in their order, passes over one not in the stock, and closes up when one leaves", async () => {
@@ -463,6 +468,7 @@ describe("seed", () => {
       { id: a, position: 2 },
     ]);
     expect(await counts()).toMatchObject({ all: 8 });
+    expect(await searchDrift(worker.env.DB)).toEqual([]);
   });
 
   it("shows a reader only photos whose pictures and attribution are stored, while it writes pictures", async () => {
