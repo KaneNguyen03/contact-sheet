@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import sharp from "sharp";
 import {
@@ -593,37 +594,37 @@ async function network({ page, on, check }: Session, width: number) {
   await check("back online, Try again brings the page", true);
 }
 
-const accessRules = `(() => {
-  const problems = [];
-  const hidden = (el) => !!el.closest('[aria-hidden=true], .visually-hidden') || getComputedStyle(el).visibility === 'hidden' || el.getClientRects().length === 0;
-  const name = (el) => { const copy = el.cloneNode(true); copy.querySelectorAll('[aria-hidden=true]').forEach((n) => n.remove()); return (el.getAttribute('aria-label') || copy.textContent || '').trim() || [...copy.querySelectorAll('img')].map((i) => i.alt).join(' ').trim(); };
-  for (const el of document.querySelectorAll('a[href], button')) if (!hidden(el) && !name(el)) problems.push('a control without a name: ' + el.outerHTML.slice(0, 90));
-  for (const img of document.querySelectorAll('img')) if (!img.hasAttribute('alt')) problems.push('a picture without alt: ' + img.src.slice(-40));
-  if (document.querySelectorAll('main').length !== 1) problems.push('main is not one');
-  if (document.querySelectorAll('header').length < 1 || document.querySelectorAll('footer').length < 1) problems.push('no header or footer');
-  for (const nav of document.querySelectorAll('nav')) if (!nav.getAttribute('aria-label')) problems.push('a nav without a name');
-  if (document.querySelectorAll('h1').length !== 1) problems.push('h1 is not one');
-  let level = 0;
-  for (const h of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) { const now = Number(h.tagName[1]); if (level && now > level + 1) problems.push('a heading skips a level: ' + h.textContent.trim().slice(0, 40)); level = now; }
-  const rgb = (text) => { const v = (text.match(/[\\d.]+/g) || []).map(Number); return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1]; };
-  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-  const behind = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none' || e.tagName === 'IMG') return null; const c = rgb(s.backgroundColor); if (c[3] > 0.5) return c; } return [255, 255, 255, 1]; };
-  for (const el of document.querySelectorAll('body *')) {
-    if (hidden(el) || el.closest('.frame-image, .photo-figure, .strip')) continue;
-    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-    const s = getComputedStyle(el);
-    const bg = behind(el);
-    if (!bg) continue;
-    const fg = rgb(s.color);
-    const mixed = [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3]));
-    const [a, b] = [lum(mixed), lum(bg)].sort((x, y) => y - x);
-    const ratio = (a + 0.05) / (b + 0.05);
-    const size = parseFloat(s.fontSize);
-    const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
-    if (ratio < (large ? 3 : 4.5)) problems.push('contrast ' + ratio.toFixed(2) + ' for "' + el.textContent.trim().slice(0, 30) + '"');
-  }
-  return problems;
-})()`;
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
+
+const axeTags = [
+  "wcag2a",
+  "wcag2aa",
+  "wcag21a",
+  "wcag21aa",
+  "wcag22aa",
+  "best-practice",
+];
+
+interface AxeAnswer {
+  readonly violations: readonly { id: string; targets: string[] }[];
+  readonly incomplete: readonly { id: string; targets: string[] }[];
+}
+
+const axe = async (page: Send) => {
+  await evaluate(page, axeSource);
+  return evaluate<AxeAnswer>(
+    page,
+    `axe.run(document, { runOnly: { type: "tag", values: ${JSON.stringify(axeTags)} }, resultTypes: ["violations", "incomplete"] }).then((result) => ({ violations: result.violations.map((rule) => ({ id: rule.id, targets: rule.nodes.map((node) => node.target.join(" ")) })), incomplete: result.incomplete.map((rule) => ({ id: rule.id, targets: rule.nodes.map((node) => node.target.join(" ")) })) }))`,
+  );
+};
+
+const named = (rules: AxeAnswer["violations"]) =>
+  rules
+    .map((rule) => `${rule.id} (${rule.targets.slice(0, 2).join(", ")})`)
+    .join("; ");
 
 async function access({ page, check }: Session, width: number) {
   await size(page, width);
@@ -636,17 +637,32 @@ async function access({ page, check }: Session, width: number) {
         "!!document.querySelector('main h1') && !document.querySelector('.loading-line')",
       );
       await settled(page);
-      const problems = await evaluate<string[]>(page, accessRules);
+      const answer = await axe(page);
+      const where = `${path.replace(/\//g, "_") || "_"}-${value}-${width}`;
+      keep(`axe/${where}.json`, JSON.stringify(answer, null, 2));
       await check(
-        `${path} in the ${value} scheme follows the rules a program can check`,
-        problems.length === 0,
-        problems.slice(0, 4).join("; "),
+        `${path} in the ${value} scheme has no axe violation`,
+        answer.violations.length === 0,
+        named(answer.violations),
       );
+      if (answer.incomplete.length)
+        console.log(
+          `READ ${where}: axe could not decide ${named(answer.incomplete)}`,
+        );
     }
   }
   await scheme(page, "light");
   await open(page, "/");
   await waitFor(page, `${frames} === ${shown}`);
+  const small = await evaluate<string[]>(
+    page,
+    "[...document.querySelectorAll('button, .button, .chip, .nav a, .crumbs a, .sheet a')].filter((el) => el.getClientRects().length > 0).filter((el) => { const r = el.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((el) => el.outerHTML.slice(0, 60))",
+  );
+  await check(
+    "every control is at least 24 by 24 pixels",
+    small.length === 0,
+    small.slice(0, 3).join("; "),
+  );
   const order = await evaluate<boolean>(
     page,
     "(() => { window.__seen = []; document.addEventListener('focusin', (e) => window.__seen.push(e.target)); return true; })()",
@@ -666,6 +682,72 @@ async function access({ page, check }: Session, width: number) {
     "(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0; })()",
   );
   await check("the focused control shows a ring", ring, await active(page));
+}
+
+const planted = [
+  { rule: "button-name", html: '<button id="planted-button"></button>' },
+  {
+    rule: "color-contrast",
+    html: '<p id="planted-contrast" style="color: #c9c3b8">Words too faint to read</p>',
+    scheme: "light",
+  },
+  {
+    rule: "color-contrast",
+    html: '<p id="planted-contrast" style="color: #45413a">Words too faint to read</p>',
+    scheme: "dark",
+  },
+  {
+    rule: "aria-dialog-name",
+    html: '<div role="dialog" id="planted-dialog">A dialog without a label</div>',
+  },
+  {
+    rule: "heading-order",
+    html: '<h4 id="planted-heading">A heading that skips two levels</h4>',
+  },
+  {
+    rule: "duplicate-id-aria",
+    html: '<span id="planted-label">One</span><span id="planted-label">Two</span><input id="planted-field" aria-labelledby="planted-label">',
+  },
+] as const;
+
+async function axePlanted({ page, check }: Session) {
+  await size(page, 1440);
+  for (const fault of planted) {
+    await scheme(page, "scheme" in fault ? fault.scheme : "light");
+    await open(page, "/nothing-here");
+    await waitFor(page, "!!document.querySelector('main h1')");
+    await evaluate(
+      page,
+      `document.querySelector('main').insertAdjacentHTML('beforeend', ${JSON.stringify(fault.html)})`,
+    );
+    const answer = await axe(page);
+    const hit = (rules: AxeAnswer["violations"]) =>
+      rules.some((rule) => rule.id === fault.rule);
+    const list = hit(answer.violations)
+      ? "violations"
+      : hit(answer.incomplete)
+        ? "incomplete"
+        : "";
+    await check(
+      `axe finds a planted ${fault.rule}${"scheme" in fault ? ` in the ${fault.scheme} scheme` : ""}`,
+      list !== "",
+      list ? `among its ${list}` : named(answer.violations),
+    );
+  }
+  const html = await (await fetch(base + "/")).text();
+  const assets = [
+    ...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g),
+  ].map((match) => match[1] ?? "");
+  const shipped = await Promise.all(
+    assets.map(async (asset) =>
+      (await (await fetch(base + asset)).text()).includes("Deque Systems"),
+    ),
+  );
+  await check(
+    "nothing of axe-core reaches the built site",
+    assets.length > 0 && !shipped.some(Boolean),
+    assets.join(" "),
+  );
 }
 
 async function reflow({ page, check }: Session) {
@@ -945,6 +1027,7 @@ const groups: Record<string, () => Promise<void>> = {
   access: async () => {
     for (const width of [390, 1440])
       await session(`access-${width}`, (s) => access(s, width));
+    await session("axe-planted", axePlanted);
   },
   reflow: () => session("reflow", reflow),
   attacks: () => session("attacks", attacks),
