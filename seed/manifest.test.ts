@@ -4,7 +4,8 @@ import { ccBy20 } from "../ingest/theme.ts";
 import { photoIdPattern } from "../worker/catalogue.ts";
 import { labelsOf, manifestText, type ManifestFields } from "./fixtures.ts";
 import { readHeldOut, readManifest, seedable } from "./manifest.ts";
-import { positionOf, tagsOf } from "./rows.ts";
+import { openingFrames } from "./opening.ts";
+import { placeOf, positionOf, tagsOf } from "./rows.ts";
 
 const row = (index: number, fields: ManifestFields = {}): ManifestFields => {
   const imageId = `${index}`.padStart(16, "a");
@@ -195,6 +196,24 @@ const goldenLines = (name: string) =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 
+describe("tagsOf", () => {
+  it("gives the rarest class that names a tier, and Street food or Fast food only to a photo with no other", () => {
+    const { photos } = readManifest(
+      manifestText([
+        row(1, {
+          labels: [labelsOf.skewer, labelsOf.food, labelsOf.streetFood],
+        }),
+        row(2, { labels: [labelsOf.skewer, labelsOf.food] }),
+        row(3, { labels: [labelsOf.skewer, labelsOf.food] }),
+        row(4, { labels: [labelsOf.streetFood, labelsOf.food] }),
+      ]),
+    );
+    const tags = tagsOf(photos);
+    expect(tags.get(row(1).imageId as string)).toBe("Skewer");
+    expect(tags.get(row(4).imageId as string)).toBe("Street food");
+  });
+});
+
 describe("the committed manifest", () => {
   it("passes every check, and the seed leaves out exactly the 150 held-out photos", () => {
     expect(committed.problems).toEqual([]);
@@ -226,7 +245,22 @@ describe("the committed manifest", () => {
     ];
     expect([...tags.values()].filter((tag) => plain.includes(tag))).toEqual([]);
     expect([...tags.values()].filter((tag) => tag === "")).toEqual([]);
-    expect(tags.get("e0e5c230fce75698")).toBe("Street food");
+    expect(tags.get("e0e5c230fce75698")).toBe("Kebab");
+  });
+
+  it("opens the gallery with eighteen seeded photos, each once, before every other photo", () => {
+    expect(openingFrames).toHaveLength(18);
+    expect(new Set(openingFrames).size).toBe(18);
+    expect(openingFrames.filter((id) => !seeded.has(id))).toEqual([]);
+    const placed = seedable(committed.photos, heldOut.ids)
+      .map((photo) => ({
+        id: photo.id,
+        place: placeOf(photo.tier, photo.id, openingFrames),
+      }))
+      .sort((a, b) => a.place - b.place);
+    expect(new Set(placed.map((photo) => photo.place)).size).toBe(3850);
+    expect(placed.slice(0, 18).map((photo) => photo.id)).toEqual(openingFrames);
+    expect(placed[18]?.place).toBeGreaterThan(2 ** 48);
   });
 
   it("keeps the ingestion's selection order as the gallery order", () => {

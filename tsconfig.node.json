@@ -23,7 +23,8 @@
     "ingest",
     "evals",
     "seed",
-    "worker/test"
+    "worker/test",
+    "qa"
   ],
   "exclude": ["evals/hand/page.ts"]
 }

@@ -3,11 +3,11 @@
 A collection of 4,000 openly licensed street-food photographs that people will search by words, by an example photo or by both, and question in plain language, with answers that cite the photos they draw on. It is built in the open, one pull request per plan entry, and the measuring comes first: the dataset, the eval sets and the harness exist, and no search method does yet.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/03-home-1440-dark.png">
-  <img src="docs/design/screenshots/02-home-1440-light.png" width="360" alt="Mock-up of the home page: a search box that takes words, a photo or both, a film strip of grill photos, and a grid of street-food photos with the label each matched on.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/screenshots/app/gallery-1440-dark.png">
+  <img src="docs/design/screenshots/app/gallery-1440-light.png" width="360" alt="The gallery: the headline, a dashed panel saying search is being built, a film strip, filter chips with their counts, and a numbered grid of street-food photos.">
 </picture>
 
-<sub>A mock-up of the home page, approved in plan entry 2; the application does not draw it yet. Its photos are CC BY 2.0, credited in <a href="docs/design/mockups/CREDITS.md">CREDITS.md</a>.</sub>
+<sub>The gallery as built in plan entry 6, on the local runtime with the seeded collection; until search exists, a dashed panel says so where the search box will be. Its photos are CC BY 2.0, credited in <a href="docs/design/screenshots/app/CREDITS.md">CREDITS.md</a>.</sub>
 
 ## What works today
 
@@ -16,7 +16,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - **The eval harness.** Recall@10, nDCG@10 and MRR@10 with 95% bootstrap intervals, two baselines, deterministic RAG checks, and a command that compares two results files with a paired interval. CI fails when a regenerated results file differs from the committed one.
 - **The hand-checked set's tools.** 50 queries written as a visitor would type them, 5 in Vietnamese and 20 with a query photo; pooling; a labelling page in one HTML file that needs no server; and the ingest of its labels.
 - **The database and the pictures behind an API.** A D1 schema whose checks, foreign keys and triggers refuse a wrong row on their own, a seed that puts the 3,850 searchable photos into D1 and their pictures into R2 (26,738 rows written; a second run writes nothing), and a read-only API: gallery pages with filters and counts, one photo with its attribution, and the pictures with caching, conditional and range requests. It runs on the local `workerd` runtime; no Cloudflare account is used yet. [data-model.md](docs/data-model.md)
-- A page that shows the application's name.
+- **The gallery and the photo page.** The collection in numbered frames, 18 a page, with the nine filter chips and their counts; the next page by a button; each photo with the credit line its licence asks for, its facts, caption and labels; every loading, empty, failed and offline state said in words; back, forward and reload keep the place in the list. No router package, no search box until search exists. [front-end.md](docs/front-end.md), [screenshots](docs/design/screenshots/app/README.md)
 
 ## Not built yet
 
@@ -24,7 +24,7 @@ A collection of 4,000 openly licensed street-food photographs that people will s
 - Answers: no language model is called anywhere. The RAG checks have only run against two fake answerers.
 - Labels for the 50 hand-checked queries. Labelling waits for vector search, because today's pool comes from the two baselines and is mostly noise.
 - The platform spike (entry 4): the embedding model's retrieval quality, latency and CPU time on Workers are unknown.
-- The application's pages beyond its name: the gallery and photo page, `/evals`, `/status` and the attribution page each photo's licence asks for (entries 6, 18, 24 and 31); end-to-end tests, tracing and the budget guard (entries 7, 22 and 24).
+- The application's pages beyond the gallery and the photo page: `/evals`, `/status` and the attribution page (entries 18, 24 and 31); end-to-end tests, tracing and the budget guard (entries 7, 22 and 24).
 - Sign-in, uploads, comments and moderation. Nothing is deployed.
 
 ## How it works

@@ -1,0 +1,167 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** One method call to the page over the DevTools protocol. */
+export type Send = (
+  method: string,
+  params?: Record<string, unknown>,
+) => Promise<Record<string, unknown>>;
+
+/** An event the browser sends without being asked, such as a paused request. */
+export interface DevToolsEvent {
+  readonly method: string;
+  readonly params: Record<string, unknown>;
+}
+
+/** A headless Chrome with one page, driven over the DevTools protocol through Node's own WebSocket. */
+export interface Browser {
+  readonly page: Send;
+  readonly on: (handler: (event: DevToolsEvent) => void) => void;
+  readonly close: () => void;
+}
+
+/** The served build the checks open, `vite preview`'s own address unless `BASE` names another. */
+export const base = process.env.BASE ?? "http://localhost:4173";
+
+/** Starts the Chrome that `CHROME` names, headless and without a sandbox, in a fresh profile. */
+export async function launch(): Promise<Browser> {
+  const chrome = process.env.CHROME;
+  if (!chrome)
+    throw new Error("Set CHROME to a Chrome or Chrome headless shell binary.");
+  const profile = mkdtempSync(join(tmpdir(), "contact-sheet-chrome-"));
+  const child = spawn(
+    chrome,
+    [
+      "--no-sandbox",
+      "--headless",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--hide-scrollbars",
+      "--disable-gpu",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  const address = await new Promise<string>((resolve, reject) => {
+    let text = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      text += chunk.toString();
+      const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
+      if (match?.[1]) resolve(match[1]);
+    });
+    setTimeout(() => reject(new Error("Chrome did not start")), 60_000);
+  });
+  const socket = new WebSocket(address);
+  await new Promise((resolve) =>
+    socket.addEventListener("open", resolve, { once: true }),
+  );
+  let id = 0;
+  const pending = new Map<
+    number,
+    {
+      resolve: (value: Record<string, unknown>) => void;
+      reject: (error: Error) => void;
+    }
+  >();
+  const handlers: ((event: DevToolsEvent) => void)[] = [];
+  socket.addEventListener("message", (message) => {
+    const data = JSON.parse(String(message.data)) as {
+      id?: number;
+      method?: string;
+      params?: Record<string, unknown>;
+      result?: Record<string, unknown>;
+      error?: unknown;
+    };
+    const waiting = data.id === undefined ? undefined : pending.get(data.id);
+    if (waiting && data.id !== undefined) {
+      pending.delete(data.id);
+      if (data.error) waiting.reject(new Error(JSON.stringify(data.error)));
+      else waiting.resolve(data.result ?? {});
+    } else if (data.method) {
+      for (const handler of handlers) {
+        handler({ method: data.method, params: data.params ?? {} });
+      }
+    }
+  });
+  const send = (
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+  ) =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      id += 1;
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  const { targetId } = await send("Target.createTarget", {
+    url: "about:blank",
+  });
+  const { sessionId } = await send("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  return {
+    page: (method, params) => send(method, params, String(sessionId)),
+    on: (handler) => handlers.push(handler),
+    close: () => {
+      socket.send(JSON.stringify({ id: 0, method: "Browser.close" }));
+      setTimeout(() => {
+        child.kill();
+        rmSync(profile, { recursive: true, force: true });
+      }, 500);
+    },
+  };
+}
+
+export const sleep = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Runs an expression in the page and returns its value. */
+export async function evaluate<Value>(page: Send, expression: string) {
+  const answer = await page("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (answer.exceptionDetails) {
+    throw new Error(JSON.stringify(answer.exceptionDetails).slice(0, 500));
+  }
+  return (answer.result as { value: Value }).value;
+}
+
+/** Waits until an expression in the page is true, or fails after `timeout` milliseconds. */
+export async function waitFor(
+  page: Send,
+  expression: string,
+  timeout = 30_000,
+) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await evaluate<boolean>(page, expression)) return;
+    await sleep(200);
+  }
+  throw new Error(`Timed out waiting for ${expression}`);
+}
+
+/** Presses one key, with modifiers as the protocol numbers them (8 is Shift). */
+export async function press(page: Send, key: "Tab" | "Enter", modifiers = 0) {
+  const code = { Tab: 9, Enter: 13 }[key];
+  const text = key === "Enter" ? "\r" : undefined;
+  await page("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key,
+    code: key,
+    windowsVirtualKeyCode: code,
+    text,
+    modifiers,
+  });
+  await page("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key,
+    code: key,
+    windowsVirtualKeyCode: code,
+    modifiers,
+  });
+}

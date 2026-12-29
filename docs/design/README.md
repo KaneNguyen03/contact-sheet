@@ -1,6 +1,6 @@
 # Design
 
-Plan entry 2: the design brief, the design tokens and three screen mock-ups built with real photos from the collection. Entry 6 builds the application shell from them.
+Plan entry 2: the design brief, the design tokens and three screen mock-ups built with real photos from the collection. Entry 6 built the application shell, the gallery and the photo page from them; [screenshots/app/](screenshots/app/README.md) shows the built pages and [front-end.md](../front-end.md) where they differ from the mock-ups.
 
 | File                                                   | What it holds                                                                                                                                                      |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

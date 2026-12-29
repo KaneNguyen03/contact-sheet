@@ -1,4 +1,4 @@
-import { ccBy20, themeTiers } from "../ingest/theme.ts";
+import { ccBy20, foodLabels, themeTiers } from "../ingest/theme.ts";
 import { photoIdPattern, sha256Pattern } from "../worker/catalogue.ts";
 
 /** A label a photo carries, as the manifest gives it. */
@@ -42,6 +42,11 @@ export const tagClassIds: ReadonlySet<string> = new Set(
   themeTiers
     .flatMap((tier) => tier.requiresOneOfEach[0] ?? [])
     .map((label) => label.id),
+);
+
+/** The plain food labels every tier asks for; of the tier-naming classes, Street food and Fast food are among them. */
+export const plainFoodClassIds: ReadonlySet<string> = new Set(
+  foodLabels.map((label) => label.id),
 );
 
 const labelIdPattern = /^\/[a-z]+\/[0-9a-z_]+$/;

@@ -132,10 +132,6 @@ const sourcesOf = async (): Promise<Sources[]> => {
 const falseAnswers = async (src: string) => {
   const problems: string[] = [];
   const got = await worker.server.fetch(src);
-  if (got.status === 404) {
-    await got.arrayBuffer();
-    return problems;
-  }
   const body = new Uint8Array(await got.arrayBuffer());
   const tag = got.headers.get("etag");
   if (got.status !== 200) problems.push(`${src}: GET ${got.status}`);
@@ -175,14 +171,20 @@ const everyAnswerTrue = async (sources: readonly Sources[]) =>
 
 const watching = (
   bindings: SeedBindings,
-  afterPut: () => Promise<void>,
+  read: () => Promise<void>,
 ): SeedBindings => ({
-  DB: bindings.DB,
+  DB: {
+    prepare: (query) => bindings.DB.prepare(query),
+    batch: async (statements) => {
+      await read();
+      return bindings.DB.batch(statements);
+    },
+  },
   PICTURES: {
     list: (options) => bindings.PICTURES.list(options),
     put: async (key, value, options) => {
       const stored = await bindings.PICTURES.put(key, value, options);
-      await afterPut();
+      await read();
       return stored;
     },
     delete: (keys) => bindings.PICTURES.delete(keys),

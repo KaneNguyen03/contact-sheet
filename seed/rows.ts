@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ccBy20 } from "../ingest/theme.ts";
-import { tagClassIds, type SeedPhoto } from "./manifest.ts";
+import { plainFoodClassIds, tagClassIds, type SeedPhoto } from "./manifest.ts";
 
 /** The seed of the ingestion's selection order, which the gallery keeps. */
 export const selectionSeed = "contact-sheet";
@@ -16,25 +16,46 @@ export const positionOf = (tier: number, id: string): number =>
     16,
   );
 
-/** Gives each photo the tier-naming class it carries that the fewest photos carry, ties by name. */
+/** An opening frame's place is its place in the list, from 1; every other photo's is `positionOf`, above 2^48. */
+export const placeOf = (
+  tier: number,
+  id: string,
+  opening: readonly string[],
+): number => {
+  const index = opening.indexOf(id);
+  return index < 0 ? positionOf(tier, id) : index + 1;
+};
+
+/**
+ * Gives each photo the tier-naming class it carries that the fewest photos
+ * carry, ties by name; a class that is also a plain food label (Street food,
+ * Fast food) only when the photo carries no other.
+ */
 export function tagsOf(photos: readonly SeedPhoto[]): Map<string, string> {
   const carriers = new Map<string, number>();
+  const plainNames = new Set<string>();
   for (const photo of photos) {
     for (const label of photo.labels) {
       if (tagClassIds.has(label.id)) {
         carriers.set(label.name, (carriers.get(label.name) ?? 0) + 1);
+        if (plainFoodClassIds.has(label.id)) plainNames.add(label.name);
       }
     }
   }
   const rank = (name: string) => carriers.get(name) ?? 0;
+  const general = (name: string) => (plainNames.has(name) ? 1 : 0);
   return new Map(
     photos.map((photo) => [
       photo.id,
       photo.labels
         .filter((label) => tagClassIds.has(label.id))
         .map((label) => label.name)
-        .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))[0] ??
-        "",
+        .sort(
+          (a, b) =>
+            general(a) - general(b) ||
+            rank(a) - rank(b) ||
+            (a < b ? -1 : a > b ? 1 : 0),
+        )[0] ?? "",
     ]),
   );
 }
@@ -86,6 +107,7 @@ export function rowsOf(
   photo: SeedPhoto,
   tag: string,
   pictures: PictureFacts,
+  opening: readonly string[],
 ): { source: SourceRow; image: ImageRow } {
   return {
     source: {
@@ -99,7 +121,7 @@ export function rowsOf(
       rotation: photo.rotation,
     },
     image: {
-      position: positionOf(photo.tier, photo.id),
+      position: placeOf(photo.tier, photo.id, opening),
       id: photo.id,
       title: photo.title,
       caption: photo.caption,
